@@ -1297,18 +1297,6 @@ function startNewRound() {
   }
 }
 
-function openingTurnsComplete(endingPlayerId) {
-  if (game.round > 1) return true;
-  const players = activePlayers();
-  const completed = new Set([endingPlayerId]);
-  // Older turn snapshots recorded the player's name in the label only.
-  const legacyLabels = new Map(players.map((player) => [`After ${player.name}'s turn in round 1`, player.id]));
-  for (const snapshot of game.turnHistory || []) {
-    completed.add(snapshot.playerId || legacyLabels.get(snapshot.label));
-  }
-  return players.every((player) => completed.has(player.id));
-}
-
 function markTurnAction() {
   game.turnHadAction = true;
 }
@@ -2392,9 +2380,7 @@ function renderTurn() {
     : player
     ? (isSoloHuman(player) ? "Your Turn" : `${player.name}'s Turn`)
     : "Game Over";
-  const roundEndNote = openingTurnsComplete(player?.id)
-    ? `After this turn, the round ends on a 1 in ${activePlayers().length} roll.`
-    : "Round-end rolls begin once every remaining player has taken a turn.";
+  const roundEndNote = `After this turn, there is a 1 in ${activePlayers().length} chance of a new round.`;
   $("turnNote").textContent = winningPlayer
     ? "Only one player remains. The game is complete."
     : pendingNuclear && pendingNuclear.defenderId === sessionPlayerId
@@ -3488,7 +3474,7 @@ async function loadManualContent() {
   const target = $("manualContent");
   if (!target || target.dataset.loaded === "true") return;
   if (!manualLoadPromise) {
-    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=online-computers-1").then((response) => {
+    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=first-turn-round-roll-1").then((response) => {
       if (!response.ok) throw new Error("Manual could not be loaded.");
       return response.text();
     });
@@ -4228,7 +4214,7 @@ function finishTurn() {
   delete game.computerProbedOrigins;
   lastRenderedTurnPlayerId = currentPlayer()?.id || "";
   game.turnHadAction = false;
-  if (automaticRound || (openingTurnsComplete(endingPlayer?.id) && Math.random() < 1 / remaining)) {
+  if (automaticRound || Math.random() < 1 / remaining) {
     startNewRound();
   }
   saveGame();

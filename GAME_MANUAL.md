@@ -41,7 +41,7 @@ When the turn changes to the next player, the player map automatically resets an
 
 ## Rounds
 
-The first round-end roll happens after every remaining player has completed at least one turn. From then on, there is a chance the round ends after each turn.
+There is a chance the round ends after each turn, starting with the first turn of the game.
 
 The chance of the round ending after a turn is:
 
