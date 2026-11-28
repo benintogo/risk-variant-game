@@ -599,13 +599,14 @@ function addPrivateLog(message, playerIds) {
 
 function logText(entry) {
   const message = logMessage(entry);
-  if (message === "Round 1 begins." || typeof entry === "string") return message;
+  if (!message || message === "Round 1 begins." || typeof entry === "string") return message;
   return `${entry.time} - ${message}`;
 }
 
 function logMessage(entry) {
   const message = (typeof entry === "string" ? entry : entry?.message) || "";
   if (message === "Round 1 begins with action turns. Initial planning is skipped.") return "Round 1 begins.";
+  if (/^(?:Round-end roll: \d+\/\d+\. The round continues\.|The round continues\. The roll was \d+ out of \d+\.)$/.test(message)) return "";
   // Older saves contain finished sentences rather than structured events.
   const formatted = message
     .replace(/^(.+)'s recruit plan resolves: (.+)\.$/, "$1 placed recruits ($2).")
@@ -621,8 +622,8 @@ function logMessage(entry) {
       `. The attacker lost ${troopCount(Number(attack))}. The defender lost ${troopCount(Number(defense))}.`)
     .replace(/^(.+) receives (\d+) recruits from magnitude, (\d+)\/(\d+) from regions, and carries ([\d.]+?)\.(?= |$)/,
       "$1 earned $2 recruits from country magnitude and $3 from region bonuses. The fraction carried to the next round is $5.")
-    .replace(/^Round-end roll: 1\/(\d+)\. The round ends; round (\d+) begins\.$/, "Round $2 begins. The round ended on a roll of 1 out of $1.")
-    .replace(/^Round-end roll: (\d+)\/(\d+)\. The round continues\.$/, "The round continues. The roll was $1 out of $2.");
+    .replace(/^Round-end roll: 1\/\d+\. The round ends; round (\d+) begins\.$/, "Round $1 begins.")
+    .replace(/^(Round \d+ begins\.) (?:The round ended on a roll of 1 out of \d+\.|All remaining players passed in succession\.)$/, "$1");
   if (!isSoloGame()) return formatted;
   return formatted
     .replace(/(^|\. )You (now controls|wins|is|targets|claims|attacks|conquers)\b/g, (_, prefix, verb) =>
@@ -646,9 +647,15 @@ function canPlayerSeeLogEntry(entry, playerId) {
   return entry.visibleTo.includes(playerId);
 }
 
-function latestVisibleLogEntryFor(playerId) {
-  if (!playerId) return null;
-  return (game.log || []).slice().reverse().find((entry) => canPlayerSeeLogEntry(entry, playerId)) || null;
+function latestVisibleLogMessageFor(playerId) {
+  if (!playerId) return "";
+  const entries = game.log || [];
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    if (!canPlayerSeeLogEntry(entries[i], playerId)) continue;
+    const message = logMessage(entries[i]);
+    if (message) return message;
+  }
+  return "";
 }
 
 function shuffled(items) {
@@ -1249,13 +1256,13 @@ function calculateRecruits() {
   return totalAwarded;
 }
 
-function startNewRound(reason) {
+function startNewRound() {
   game.round += 1;
   game.pendingTransfers = [];
   game.turnHadAction = false;
   game.consecutivePasses = [];
   const totalAwarded = calculateRecruits();
-  addLog(`Round ${game.round} begins. ${reason}`);
+  addLog(`Round ${game.round} begins.`);
   if (totalAwarded > 0) {
     game.phase = "planning";
     game.planningPlayerId = null;
@@ -1267,10 +1274,6 @@ function startNewRound(reason) {
     game.turnStage = "attack";
     showTab("turn");
   }
-}
-
-function startNewRoundAfterRoll(remaining) {
-  startNewRound(`The round ended on a roll of 1 out of ${remaining}.`);
 }
 
 function openingTurnsComplete(endingPlayerId) {
@@ -2323,7 +2326,7 @@ function renderRegionProgress(player, elementId) {
 function renderMapHeadlineFor(player, elementId) {
   const element = $(elementId);
   if (!element) return;
-  let message = logMessage(latestVisibleLogEntryFor(player?.id));
+  let message = latestVisibleLogMessageFor(player?.id);
   const active = game.phase === "turn" ? currentPlayer() : null;
   if (active && player && !pendingNuclearDecision()) {
     if (active.id !== player.id) {
@@ -3405,9 +3408,9 @@ function renderTimelineMap() {
 }
 
 function renderLog() {
-  const items = game.log.filter(canSeeLogEntry).map((entry) => {
+  const items = game.log.filter(canSeeLogEntry).map(logText).filter(Boolean).map((message) => {
     const item = document.createElement("li");
-    item.textContent = logText(entry);
+    item.textContent = message;
     return item;
   });
   $("logList").replaceChildren(...items);
@@ -4134,15 +4137,8 @@ function finishTurn() {
   delete game.computerProbedOrigins;
   lastRenderedTurnPlayerId = currentPlayer()?.id || "";
   game.turnHadAction = false;
-  if (automaticRound) {
-    startNewRound("All remaining players passed in succession.");
-  } else if (openingTurnsComplete(endingPlayer?.id)) {
-    const roll = Math.floor(Math.random() * remaining) + 1;
-    if (roll === 1) {
-      startNewRoundAfterRoll(remaining);
-    } else {
-      addLog(`The round continues. The roll was ${roll} out of ${remaining}.`);
-    }
+  if (automaticRound || (openingTurnsComplete(endingPlayer?.id) && Math.random() < 1 / remaining)) {
+    startNewRound();
   }
   saveGame();
   render();
