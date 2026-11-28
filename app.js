@@ -113,6 +113,7 @@ let moderatorGlobeView = { lon: 0, lat: 18, scale: 225 };
 let mapDrag = null;
 let moderatorMapDrag = null;
 let selectedTimelineCountry = null;
+let contextAttackDraft = null;
 let suppressMapClick = false;
 let suppressModeratorMapClick = false;
 const localMapSelections = new Map();
@@ -687,6 +688,7 @@ function victoryText(player) {
 
 function startGame(names, computerPlayerIds = [], computerHostId = null) {
   localMapSelections.clear();
+  contextAttackDraft = null;
   game = blankState();
   if (computerPlayerIds.length) {
     game.computerPlayerIds = computerPlayerIds;
@@ -2891,7 +2893,7 @@ function contextualActionHtml(country, playerId, detailsId) {
             <select name="dice" class="context-attack-dice"></select>
           </label>
           <label>Move on conquest
-            <input name="move" type="number" min="1" value="1">
+            <input name="move" type="number" min="1" value="1" required>
           </label>
           <button type="submit" class="primary">Attack</button>
           <button type="button" class="primary" data-context-button="attack-end-state">Attack to End State</button>
@@ -3474,7 +3476,7 @@ async function loadManualContent() {
   const target = $("manualContent");
   if (!target || target.dataset.loaded === "true") return;
   if (!manualLoadPromise) {
-    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=first-turn-round-roll-1").then((response) => {
+    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=keep-conquest-move-1").then((response) => {
       if (!response.ok) throw new Error("Manual could not be loaded.");
       return response.text();
     });
@@ -3882,8 +3884,7 @@ function attackCountry(from, target, attackDice, requestedMove) {
     return;
   }
   if (option?.limited) {
-    handleLimitedAttack(attacker, from, target, option, requestedMove);
-    return;
+    return handleLimitedAttack(attacker, from, target, option, requestedMove);
   }
   markTurnAction();
   const defenderId = game.ownership[target];
@@ -3966,7 +3967,7 @@ function handleLimitedAttack(attacker, from, target, option, requestedMove) {
     }
     saveGame();
     render();
-    return;
+    return requestedMove > movable || requestedMove < minimumMove ? "insufficient-claim-move" : undefined;
   }
 
   markTurnAction();
@@ -4021,11 +4022,28 @@ function handleLimitedAttack(attacker, from, target, option, requestedMove) {
   render();
 }
 
+function contextAttackDraftKey(from) {
+  return JSON.stringify([game.soloSaveId || onlineGameId, currentPlayer()?.id, game.turnHistory.length, from]);
+}
+
+function rememberContextAttack(form, move = null) {
+  contextAttackDraft = {
+    key: contextAttackDraftKey(form.dataset.from),
+    target: form.elements.target.value,
+    move
+  };
+}
+
 function updateContextAttackDice(rootId = "mapDetails") {
   const root = $(rootId);
   if (!root) return;
   root.querySelectorAll('[data-context-action="attack"]').forEach((form) => {
     const from = form.dataset.from;
+    const draft = contextAttackDraft?.key === contextAttackDraftKey(from) ? contextAttackDraft : null;
+    const targetSelect = form.elements.target;
+    if (draft && Array.from(targetSelect.options).some((option) => option.value === draft.target)) {
+      targetSelect.value = draft.target;
+    }
     const target = form.querySelector('[name="target"]')?.value;
     const diceSelect = form.querySelector('[name="dice"]');
     const moveInput = form.querySelector('[name="move"]');
@@ -4042,7 +4060,7 @@ function updateContextAttackDice(rootId = "mapDetails") {
     if (moveInput) {
       const movable = Math.max(1, countryTroops(from) - 1);
       moveInput.max = String(movable);
-      moveInput.value = String(movable);
+      moveInput.value = String(draft && draft.target === target && draft.move !== null ? Math.min(movable, draft.move) : movable);
     }
   });
 }
@@ -4061,37 +4079,24 @@ function updateContextClaimAmount(rootId = "mapDetails") {
   });
 }
 
-function prepareAttackForm(from, target) {
-  $("attackFrom").value = from;
-  updateAttackTargets();
-  $("attackTo").value = target;
-  updateAttackDice();
-  const option = viableAttackOptionsFor(from).find((item) => item.target === target);
-  const maxDice = option ? attackKeptDiceMaxFor(from, option.maxDice) : 0;
-  if (maxDice > 0) $("attackDice").value = String(maxDice);
-  $("conquestMove").value = String(Math.max(1, countryTroops(from) - 1));
-  return option;
-}
-
-function attackToEndState(from, target) {
+function attackToEndState(from, target, requestedMove) {
   if (!playerSessionCanAct() || game.turnStage !== "attack") return;
   if (game.phase === "gameover") {
     alert("The game is over.");
     return;
   }
   const attacker = currentPlayer();
-  if (!attacker || !from || !target) return;
+  if (!attacker || !from || !target || !Number.isInteger(requestedMove) || requestedMove < 1) return;
   let attacks = 0;
   while (attacks < 250) {
     if (pendingNuclearDecision() || game.phase === "gameover") break;
     if (game.ownership[from] !== attacker.id || countryTroops(from) <= 1 || game.ownership[target] === attacker.id) break;
-    const option = prepareAttackForm(from, target);
+    const option = viableAttackOptionsFor(from).find((item) => item.target === target);
     if (!option) break;
     const maxDice = attackKeptDiceMaxFor(from, option.maxDice);
     if (maxDice < 1) break;
-    $("attackDice").value = String(maxDice);
-    $("conquestMove").value = String(Math.max(1, countryTroops(from) - 1));
-    attackCountry(from, target, maxDice, movableTroops(from));
+    const status = attackCountry(from, target, maxDice, Math.min(requestedMove, movableTroops(from)));
+    if (status === "insufficient-claim-move") break;
     attacks += 1;
   }
   if (attacks >= 250) addPrivateLog(`${attacker.name} reached the 250-attack limit for Attack to End State.`, [attacker.id, game.ownership[target]]);
@@ -4100,8 +4105,8 @@ function attackToEndState(from, target) {
 }
 
 function submitContextAttackToEndState(form) {
-  if (!form) return;
-  attackToEndState(form.dataset.from, form.elements.target.value);
+  if (!form || !form.reportValidity()) return;
+  attackToEndState(form.dataset.from, form.elements.target.value, form.elements.move.valueAsNumber);
 }
 
 function submitContextAction(form) {
@@ -4454,8 +4459,18 @@ function bindEvents() {
   });
   document.querySelectorAll(".tab").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
   ["mapDetails", "planningMapDetails"].forEach((id) => {
+    $(id).addEventListener("input", (event) => {
+      const input = event.target;
+      const form = input.closest('[data-context-action="attack"]');
+      if (form && input === form.elements.move) {
+        rememberContextAttack(form, input.validity.valid ? input.valueAsNumber : null);
+      }
+    });
     $(id).addEventListener("change", (event) => {
-      if (event.target.matches(".context-attack-target")) updateContextAttackDice(id);
+      if (event.target.matches(".context-attack-target")) {
+        rememberContextAttack(event.target.form);
+        updateContextAttackDice(id);
+      }
       if (event.target.closest('[data-context-action="claim"]')) updateContextClaimAmount(id);
     });
     $(id).addEventListener("submit", (event) => {
@@ -4524,7 +4539,8 @@ function bindEvents() {
   $("attackFrom").addEventListener("change", updateAttackTargets);
   $("attackTo").addEventListener("change", updateAttackDice);
   $("attackToEndStateButton").addEventListener("click", () => {
-    attackToEndState($("attackFrom").value, $("attackTo").value);
+    if (!$("conquestMove").reportValidity()) return;
+    attackToEndState($("attackFrom").value, $("attackTo").value, $("conquestMove").valueAsNumber);
   });
   $("placeForm").addEventListener("submit", async (event) => {
     event.preventDefault();
