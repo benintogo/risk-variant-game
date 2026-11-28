@@ -112,6 +112,7 @@ let globeView = { lon: 0, lat: 18, scale: 225 };
 let moderatorGlobeView = { lon: 0, lat: 18, scale: 225 };
 let mapDrag = null;
 let moderatorMapDrag = null;
+let selectedTimelineCountry = null;
 let suppressMapClick = false;
 let suppressModeratorMapClick = false;
 const localMapSelections = new Map();
@@ -1846,6 +1847,12 @@ function concludeGameIfWon() {
     addLog(`${result} the game.`);
     return true;
   }
+  if (isSoloGame() && !remaining.some(isSoloHuman)) {
+    recordTurnSnapshot("Game over: You were eliminated");
+    game.phase = "gameover";
+    game.pendingTransfers = [];
+    return true;
+  }
   return false;
 }
 
@@ -2434,6 +2441,7 @@ function applyMapView() {
   const viewBox = `${500 - width / 2} ${250 - height / 2} ${width} ${height}`;
   $("playerMap").setAttribute("viewBox", viewBox);
   $("planningPlayerMap").setAttribute("viewBox", viewBox);
+  $("timelineMap").setAttribute("viewBox", viewBox);
 }
 
 function appendOceanLayer(svg, view) {
@@ -3358,32 +3366,67 @@ function renderModeratorMap() {
     : "<strong>World Map</strong><p>Select a country on the map to see its full information.</p>";
 }
 
+function selectTimelineCountry(countryName) {
+  selectedTimelineCountry = countryName;
+  renderTimelineDetails(game.turnHistory[game.timelineIndex]);
+}
+
+function renderTimelineDetails(snapshot) {
+  const details = $("timelineDetails");
+  const country = placeByName(selectedTimelineCountry);
+  details.hidden = !country;
+  details.replaceChildren();
+  $("timelineMap").querySelectorAll(".map-country").forEach((path) => {
+    path.classList.toggle("active", path.dataset.country === selectedTimelineCountry);
+  });
+  if (!country) return;
+  const title = document.createElement("strong");
+  title.textContent = country.name;
+  details.append(title);
+  const row = (text) => {
+    const item = document.createElement("p");
+    item.textContent = text;
+    details.append(item);
+  };
+  if (isSharedStaging(country.name)) {
+    const config = sharedStagingConfig(country.name);
+    const troops = snapshot[config.troopsKey] || {};
+    for (const [id, count] of Object.entries(troops)) {
+      if (count > 0) row(`${playerName(id)}: ${troopCount(count)}`);
+    }
+    if (snapshot[config.unclaimedKey] > 0) row(`Unclaimed: ${troopCount(snapshot[config.unclaimedKey])}`);
+    if (!details.querySelector("p")) row("No troops stationed here.");
+  } else {
+    row(`Owner: ${playerName(snapshot.ownership?.[country.name])}`);
+    row(`Troops: ${snapshot.troops?.[country.name] || 0} | Magnitude: ${country.magnitude}`);
+    if (country.region) row(`Region: ${country.region}`);
+    if (country.network) row(`Network: ${country.network}`);
+  }
+}
+
 function renderTimelineMap() {
-  const panel = $("timelinePanel");
-  if (!panel) return;
-  const snapshots = game.turnHistory || [];
-  const showTimeline = game.phase === "gameover" && snapshots.length > 0;
-  panel.classList.toggle("hidden", !showTimeline);
-  if (!showTimeline) return;
+  const snapshots = game.turnHistory;
   const slider = $("timelineSlider");
-  slider.max = String(Math.max(0, snapshots.length - 1));
-  game.timelineIndex = Math.max(0, Math.min(Number(game.timelineIndex || snapshots.length - 1), snapshots.length - 1));
+  slider.max = String(snapshots.length - 1);
+  game.timelineIndex = Math.max(0, Math.min(game.timelineIndex, snapshots.length - 1));
+  slider.disabled = snapshots.length < 2;
   slider.value = String(game.timelineIndex);
   const snapshot = snapshots[game.timelineIndex];
-  $("timelineLabel").textContent = (isSoloGame() && snapshot.label === "Game over: You wins" ? "Game over: You win" : snapshot.label)
-    || `Snapshot ${game.timelineIndex + 1}`;
+  const label = snapshot.label === "Game over: You wins" ? "Game over: You win" : snapshot.label;
+  $("timelineLabel").textContent = label || `Snapshot ${game.timelineIndex + 1}`;
+  slider.setAttribute("aria-valuetext", $("timelineLabel").textContent);
 
   const svg = $("timelineMap");
-  svg.setAttribute("viewBox", "0 0 1000 500");
+  applyMapView();
   svg.innerHTML = "";
-  appendOceanLayer(svg, moderatorGlobeView);
+  appendOceanLayer(svg, globeView);
 
   const labels = new Map();
   for (const feature of mapFeatures) {
     if (!feature.riskName) continue;
     const country = placeByName(feature.riskName);
     if (!country) continue;
-    const pathData = pathForFeatureWithView(feature, moderatorGlobeView);
+    const pathData = pathForFeatureWithView(feature, globeView);
     if (!pathData) continue;
     const ownerId = snapshot.ownership?.[country.name];
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -3392,7 +3435,7 @@ function renderTimelineMap() {
     if (ownerId && !isSharedStaging(country.name)) path.style.fill = playerColor(ownerId);
     path.dataset.country = country.name;
     svg.appendChild(path);
-    const candidates = labelCandidatePointsForFeature(feature, moderatorGlobeView);
+    const candidates = labelCandidatePointsForFeature(feature, globeView);
     if (candidates.length) {
       const existing = labels.get(country.name);
       if (existing) {
@@ -3402,9 +3445,10 @@ function renderTimelineMap() {
       }
     }
   }
-  for (const entry of chooseMapLabels([...labels.values()])) {
-    appendMapLabel(svg, entry, () => {});
+  for (const entry of chooseMapLabels([...labels.values()], svg.viewBox.baseVal)) {
+    appendMapLabel(svg, entry, selectTimelineCountry);
   }
+  renderTimelineDetails(snapshot);
 }
 
 function renderLog() {
@@ -3420,7 +3464,7 @@ async function loadManualContent() {
   const target = $("manualContent");
   if (!target || target.dataset.loaded === "true") return;
   if (!manualLoadPromise) {
-    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=player-guide-7").then((response) => {
+    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=solo-replay-1").then((response) => {
       if (!response.ok) throw new Error("Manual could not be loaded.");
       return response.text();
     });
@@ -3440,6 +3484,7 @@ async function loadManualContent() {
 function canOpenTab(name) {
   if (!game) return false;
   if (name === "moderator") return false;
+  if (name === "timeline") return isSoloGame() && game.phase === "gameover" && game.turnHistory.length > 0;
   if (name === "planning") return game.phase === "planning";
   if (name === "turn") return true;
   if (name === "manual") return true;
@@ -3453,6 +3498,7 @@ function renderTabs() {
 }
 
 function preferredOpenTab() {
+  if (canOpenTab("timeline")) return "timeline";
   if (canOpenTab("planning")) return "planning";
   if (canOpenTab("turn")) return "turn";
   return "log";
@@ -3501,7 +3547,6 @@ function render() {
   renderSummary();
   renderBoard();
   renderModeratorMap();
-  renderTimelineMap();
   renderPlanning();
   renderTurn();
   renderVisible();
@@ -3520,6 +3565,10 @@ function showTab(name) {
     return;
   }
   document.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === name));
+  if (name === "timeline" && $("timelineTab").classList.contains("hidden")) {
+    globeView = { lon: 0, lat: 18, scale: 205 };
+    selectedTimelineCountry = null;
+  }
   document.querySelectorAll(".tab-view").forEach((view) => view.classList.add("hidden"));
   $(`${name}Tab`).classList.remove("hidden");
   $("planningToolbar").classList.toggle("hidden", name !== "planning");
@@ -3527,6 +3576,11 @@ function showTab(name) {
   if (name === "turn") {
     $("visiblePlayer").dataset.followTurn = "true";
     renderVisible();
+  }
+  if (name === "timeline") {
+    const winningPlayer = winner();
+    $("timelineResult").textContent = winningPlayer ? victoryText(winningPlayer) : activePlayers().length ? "You were eliminated" : "Draw";
+    renderTimelineMap();
   }
 }
 
@@ -3541,7 +3595,7 @@ function zoomPlayerMap(factor, cursorPoint = null) {
   return true;
 }
 
-function bindInteractivePlayerMap({ svgId, getPlayer, renderMap, detailsId }) {
+function bindInteractivePlayerMap({ svgId, renderMap, selectCountry }) {
   const svg = $(svgId);
   if (!svg) return;
   svg.addEventListener("click", (event) => {
@@ -3550,7 +3604,7 @@ function bindInteractivePlayerMap({ svgId, getPlayer, renderMap, detailsId }) {
       return;
     }
     const countryName = countryFromMapEvent(event, svg);
-    selectCurrentVisibleCountry(countryName, getPlayer(), svgId, detailsId);
+    selectCountry(countryName);
   });
 
   svg.addEventListener("wheel", (event) => {
@@ -3593,7 +3647,7 @@ function bindInteractivePlayerMap({ svgId, getPlayer, renderMap, detailsId }) {
   function endDrag(event) {
     if (!mapDrag || mapDrag.id !== event.pointerId) return;
     if (event.type === "pointerup" && mapDrag.countryName && !mapDrag.moved) {
-      selectCurrentVisibleCountry(mapDrag.countryName, getPlayer(), svgId, detailsId);
+      selectCountry(mapDrag.countryName);
     }
     suppressMapClick = mapDrag.moved;
     mapDrag = null;
@@ -3615,6 +3669,11 @@ function bindMapControls() {
     event.currentTarget.textContent = collapsed ? "Expand toolbar" : "Minimize toolbar";
   });
   $("resetMapButton").addEventListener("click", () => {
+    if (!$("timelineTab").classList.contains("hidden")) {
+      globeView = { lon: 0, lat: 18, scale: 205 };
+      renderTimelineMap();
+      return;
+    }
     const planning = !$("planningTab").classList.contains("hidden");
     resetMapView(false, planning ? planningMapPlayer() : visibleSessionPlayer());
     if (planning) renderPlanningVisible();
@@ -3622,7 +3681,8 @@ function bindMapControls() {
   });
   const renderOpenMap = () => {
     if (!game) return;
-    if (!$("planningTab").classList.contains("hidden")) renderPlanningVisible();
+    if (!$("timelineTab").classList.contains("hidden")) renderTimelineMap();
+    else if (!$("planningTab").classList.contains("hidden")) renderPlanningVisible();
     else if (!$("turnTab").classList.contains("hidden")) renderVisible();
   };
   $("mapNavigation").addEventListener("click", (event) => {
@@ -3639,15 +3699,18 @@ function bindMapControls() {
   new ResizeObserver(renderOpenMap).observe($("gameView"));
   bindInteractivePlayerMap({
     svgId: "playerMap",
-    getPlayer: visibleSessionPlayer,
     renderMap: renderVisible,
-    detailsId: "mapDetails"
+    selectCountry: (name) => selectCurrentVisibleCountry(name, visibleSessionPlayer())
   });
   bindInteractivePlayerMap({
     svgId: "planningPlayerMap",
-    getPlayer: planningMapPlayer,
     renderMap: renderPlanningVisible,
-    detailsId: "planningMapDetails"
+    selectCountry: (name) => selectCurrentVisibleCountry(name, planningMapPlayer(), "planningPlayerMap", "planningMapDetails")
+  });
+  bindInteractivePlayerMap({
+    svgId: "timelineMap",
+    renderMap: renderTimelineMap,
+    selectCountry: selectTimelineCountry
   });
 }
 
@@ -3657,12 +3720,15 @@ function shouldIgnoreMapKeyboardEvent(event) {
 }
 
 function panVisiblePlayerMap(direction) {
-  if (!game || game.phase === "gameover") return false;
+  if (!game) return false;
+  const timelineOpen = !$("timelineTab").classList.contains("hidden");
   const planningOpen = !$("planningTab").classList.contains("hidden");
   const turnOpen = !$("turnTab").classList.contains("hidden");
-  if (!planningOpen && !turnOpen) return false;
+  if (!timelineOpen && !planningOpen && !turnOpen) return false;
   globeView.lon = ((((globeView.lon + direction * MAP_KEYBOARD_PAN_DEGREES) + 180) % 360) + 360) % 360 - 180;
-  if (planningOpen) {
+  if (timelineOpen) {
+    renderTimelineMap();
+  } else if (planningOpen) {
     renderPlanningVisible();
   } else {
     renderVisible();
@@ -3762,6 +3828,7 @@ function resolvePlanning() {
   game.consecutivePasses = [];
   game.recruitPlans = {};
   addLog(`Recruit placement is complete. Turns resume in round ${game.round}.`);
+  if (isSoloGame()) recordTurnSnapshot(`Round ${game.round}: Recruits placed`);
   saveGame();
   showTab("turn");
   render();
@@ -4300,6 +4367,7 @@ function bindEvents() {
     setSession("player", "p1");
     game = saved;
     normalizeLoadedGame();
+    if (game.phase !== "gameover" && concludeGameIfWon()) saveLocalGame();
     lastRenderedTurnPlayerId = currentPlayer()?.id || "";
     resetMapView(false);
     render();
@@ -4471,9 +4539,8 @@ function bindEvents() {
     finishTurn();
   });
   $("timelineSlider").addEventListener("input", () => {
-    if (!game) return;
+    if (!canOpenTab("timeline")) return;
     game.timelineIndex = Number($("timelineSlider").value || 0);
-    saveGame();
     renderTimelineMap();
   });
 }

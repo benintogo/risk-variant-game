@@ -433,7 +433,7 @@ These conditions are treated together: a player with no countries cannot continu
 
 If only one active player remains, the game ends immediately and that player wins.
 
-Eliminating another player does not automatically end the current player's turn. The player who made the elimination may keep attacking, claiming, or transferring unless the elimination leaves only one active player and ends the game.
+Eliminating another player does not automatically end the current player's turn. The player who made the elimination may keep attacking, claiming, or transferring as long as the game has not ended.
 
 ## Forfeiting
 
@@ -460,4 +460,6 @@ The player map automatically resets for the next player at the end of each turn.
 
 The log is filtered by visibility. Players see only the actions and events they are allowed to know. Private events such as hidden attacks, recruit details, region control changes, and eliminations are not automatically public to every player.
 
-When the game ends, the full-information map can show an endgame timeline. The timeline can be scrubbed with a slider to see the world map at initial setup, after completed turns, and at the final game state.
+Single-player games also end when the human player is eliminated, even if several computer players remain. In that case, the computer players do not play out the rest of the match and no winner is declared unless only one player remains.
+
+At the end of a single-player game, the replay reveals the full globe. Drag the timeline to review initial setup, completed turns, recruit placement, and the final board. Select a country to see its owner and troop count at that point.

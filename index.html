@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Risk Variant Game</title>
-    <link rel="stylesheet" href="styles.css?v=single-player-2">
+    <link rel="stylesheet" href="styles.css?v=solo-replay-1">
   </head>
   <body>
     <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -101,20 +101,6 @@
               </div>
             </div>
           </div>
-          <div id="timelinePanel" class="panel world-map-panel hidden">
-            <div class="panel-header">
-              <h2>Endgame Timeline</h2>
-              <span id="timelineLabel" class="badge"></span>
-            </div>
-            <div class="map-layout moderator-map-layout">
-              <div class="map-shell" style="width: calc(100vw - 86px); max-width: none;">
-                <svg id="timelineMap" viewBox="0 0 1000 500" role="img" aria-label="Historical world map" style="width: 100%;"></svg>
-                <div class="timeline-controls">
-                  <input id="timelineSlider" type="range" min="0" max="0" value="0">
-                </div>
-              </div>
-            </div>
-          </div>
           <div class="panel">
             <div class="panel-header">
               <h2>Board</h2>
@@ -143,6 +129,16 @@
                 <tbody id="boardRows"></tbody>
               </table>
             </div>
+          </div>
+        </section>
+
+        <section id="timelineTab" class="tab-view hidden" aria-label="Endgame replay">
+          <svg id="timelineMap" viewBox="0 0 1000 500" role="img" aria-label="Historical world globe with full information"></svg>
+          <h2 id="timelineResult"></h2>
+          <aside id="timelineDetails" class="map-details" hidden></aside>
+          <div class="timeline-controls">
+            <output id="timelineLabel" for="timelineSlider"></output>
+            <input id="timelineSlider" type="range" min="0" max="0" value="0" aria-label="Replay timeline">
           </div>
         </section>
 
@@ -312,6 +308,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js?v=20260531-online-save-1"></script>
-    <script src="app.js?v=round-announcement-1"></script>
+    <script src="app.js?v=solo-replay-1"></script>
   </body>
 </html>
