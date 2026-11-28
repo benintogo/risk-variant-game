@@ -1005,18 +1005,11 @@ async function refreshOnlineGame({ forceRender = false } = {}) {
     setOnlineStatus("Online updates are available. Press Refresh when you are ready.");
     return;
   }
-  const previousTurnId = currentPlayer()?.id || "";
-  const previousPhase = game.phase;
-  const previousPlanningId = game.planningPlayerId || "";
   game = data[stateColumn];
   normalizeLoadedGame();
   lastOnlineStateText = gameStateText();
   pendingOnlineStateText = "";
   if (game) localStorage.setItem(SAVE_KEY, JSON.stringify(game));
-  const nextTurnId = currentPlayer()?.id || "";
-  if (previousTurnId !== nextTurnId || previousPhase !== game.phase || previousPlanningId !== (game.planningPlayerId || "")) {
-    resetMapView(false, game.phase === "planning" ? planningMapPlayer() : visibleSessionPlayer());
-  }
   render();
 }
 
@@ -1267,7 +1260,6 @@ function startNewRound(reason) {
     game.phase = "planning";
     game.planningPlayerId = null;
     game.recruitPlans = {};
-    resetMapView(false, planningMapPlayer());
     showTab(preferredOpenTab());
   } else {
     game.phase = "turn";
@@ -3767,7 +3759,6 @@ function resolvePlanning() {
   game.consecutivePasses = [];
   game.recruitPlans = {};
   addLog(`Recruit placement is complete. Turns resume in round ${game.round}.`);
-  resetMapView(false);
   saveGame();
   showTab("turn");
   render();
@@ -4153,7 +4144,6 @@ function finishTurn() {
       addLog(`The round continues. The roll was ${roll} out of ${remaining}.`);
     }
   }
-  if (game.phase === "turn") resetMapView(false);
   saveGame();
   render();
 }
