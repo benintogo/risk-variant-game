@@ -65,8 +65,12 @@
         <h2>New Game</h2>
         <div class="setup-row">
           <label>
-            Number of players
-            <input id="playerCount" type="number" min="2" max="20" value="4">
+            Human players
+            <input id="playerCount" type="number" min="1" max="20" value="4" required>
+          </label>
+          <label>
+            Computer players
+            <input id="onlineComputerCount" type="number" min="0" max="10" value="0" required>
           </label>
           <button id="makeNamesButton" type="button">Set Names</button>
         </div>
@@ -308,6 +312,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js?v=20260531-online-save-1"></script>
-    <script src="app.js?v=solo-replay-1"></script>
+    <script src="app.js?v=online-computers-1"></script>
   </body>
 </html>

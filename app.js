@@ -186,7 +186,8 @@ const PLAYER_COLORS = [
   "#9aa152",
   "#bd526d", "#8f73d4", "#76bf60", "#b17b9e", "#e4be82", "#437ba9",
   "#dc8eb1", "#ad6438", "#c3c85b", "#4e91a1", "#a7a3e7", "#9c4045",
-  "#31805d"
+  "#31805d", "#e6a3cb", "#b18266", "#898ad0", "#5bb6aa", "#e0a551",
+  "#ae526a", "#7dadcb", "#b6a166", "#79b985"
 ];
 
 const ANTARCTICA_NAME = "Antarctica";
@@ -669,7 +670,7 @@ function shuffled(items) {
 }
 
 function isSoloGame() {
-  return Boolean(game?.computerPlayerIds?.length);
+  return Boolean(game?.computerPlayerIds?.length && !game.computerHostId);
 }
 
 function isComputerPlayer(playerId) {
@@ -684,14 +685,15 @@ function victoryText(player) {
   return isSoloHuman(player) ? "You win" : `${player.name} wins`;
 }
 
-function startGame(names, computerPlayerIds = []) {
+function startGame(names, computerPlayerIds = [], computerHostId = null) {
   localMapSelections.clear();
   game = blankState();
   if (computerPlayerIds.length) {
     game.computerPlayerIds = computerPlayerIds;
-    game.soloSaveId = `solo-${Date.now()}`;
+    if (computerHostId) game.computerHostId = computerHostId;
+    else game.soloSaveId = `solo-${Date.now()}`;
   }
-  game.players = names.map((name, index) => ({
+  game.players = shuffled(names.map((name, index) => ({
     id: `p${index + 1}`,
     name,
     carry: 0,
@@ -699,7 +701,7 @@ function startGame(names, computerPlayerIds = []) {
     nuclearRecruitPenaltySource: "",
     reserve: 0,
     eliminated: false
-  }));
+  })));
   const starts = shuffled(countries).slice(0, game.players.length);
   game.players.forEach((player, index) => {
     const country = starts[index];
@@ -896,6 +898,7 @@ function queueOnlineSave() {
   clearTimeout(onlineSaveTimer);
   setOnlineStatus(`Unsaved online changes for ${onlineGameId}. Saving soon...`);
   onlineSaveTimer = setTimeout(() => {
+    onlineSaveTimer = null;
     saveOnlineGame({ quiet: true });
   }, 500);
 }
@@ -963,9 +966,9 @@ async function loadOnlineGame(id) {
   game = data[stateColumn];
   normalizeLoadedGame();
   const requestedName = ($("joinPlayerName")?.value || "").trim().toLowerCase();
-  const player = game.players.find((candidate) => candidate.name.toLowerCase() === requestedName);
+  const player = game.players.find((candidate) => !isComputerPlayer(candidate.id) && candidate.name.toLowerCase() === requestedName);
   if (!player) {
-    const names = game.players.map((candidate) => candidate.name).join(", ");
+    const names = game.players.filter(({ id }) => !isComputerPlayer(id)).map((candidate) => candidate.name).join(", ");
     game = null;
     alert(`That player name was not found. Available players: ${names}`);
     render();
@@ -984,6 +987,8 @@ async function loadOnlineGame(id) {
 
 async function refreshOnlineGame({ forceRender = false } = {}) {
   if (!onlineClient || !onlineGameId || !game || onlineSaveInFlight || onlineRefreshInFlight) return;
+  const startingState = game.computerHostId ? gameStateText() : null;
+  if (startingState && onlineSaveTimer) return;
   onlineRefreshInFlight = true;
   const stateColumn = onlineStateColumn();
   const shortIdColumn = onlineShortIdColumn();
@@ -1003,6 +1008,7 @@ async function refreshOnlineGame({ forceRender = false } = {}) {
   }
   onlineRefreshInFlight = false;
   if (error || !data?.[stateColumn]) return;
+  if (startingState && (onlineSaveTimer || onlineSaveInFlight || startingState !== gameStateText())) return;
   const nextStateText = gameStateText(data[stateColumn]);
   if (nextStateText === lastOnlineStateText || nextStateText === gameStateText()) {
     lastOnlineStateText = nextStateText;
@@ -1065,6 +1071,8 @@ async function saveOnlineGame(options = {}) {
     return;
   }
   onlineSaveInFlight = true;
+  const savingGame = game;
+  const savingId = onlineGameId;
   setOnlineStatus(`Saving online game ${onlineGameId}...`);
   const stateColumn = onlineStateColumn();
   const shortIdColumn = onlineShortIdColumn();
@@ -1080,6 +1088,7 @@ async function saveOnlineGame(options = {}) {
     error = fallback.error;
   }
   onlineSaveInFlight = false;
+  if (savingGame.computerHostId && (game !== savingGame || onlineGameId !== savingId)) return;
   if (error) {
     if (!options.quiet) alert(`Supabase could not save the online game: ${error.message}`);
     setOnlineStatus("Online save failed.");
@@ -1090,6 +1099,8 @@ async function saveOnlineGame(options = {}) {
   if (onlineSaveQueued) {
     onlineSaveQueued = false;
     queueOnlineSave();
+  } else if (game?.computerHostId) {
+    scheduleComputerMove();
   }
 }
 
@@ -1268,6 +1279,15 @@ function startNewRound() {
     game.phase = "planning";
     game.planningPlayerId = null;
     game.recruitPlans = {};
+    if (game.computerHostId) {
+      for (const player of playersAwaitingRecruitPlans().filter(({ id }) => isComputerPlayer(id))) {
+        planComputerRecruits(player);
+      }
+      if (allRecruitsPlaced()) {
+        resolvePlanning();
+        return;
+      }
+    }
     showTab(preferredOpenTab());
   } else {
     game.phase = "turn";
@@ -1831,8 +1851,8 @@ function resolveSharedStagingUnclaimedTroops() {
 function concludeGameIfWon() {
   if (game.phase === "gameover") return true;
   const remaining = activePlayers();
-  if (isSoloGame() && pendingNuclearDecision()) return false;
-  if (isSoloGame() && !remaining.length) {
+  if (game.computerPlayerIds?.length && pendingNuclearDecision()) return false;
+  if (game.computerPlayerIds?.length && !remaining.length) {
     recordTurnSnapshot("Game over: draw");
     game.phase = "gameover";
     addLog("The game ends in a draw. No player has any countries left.");
@@ -1939,16 +1959,20 @@ function allRecruitsPlaced() {
 }
 
 function renderSetupNames() {
-  const count = Math.max(2, Number($("playerCount").value || 2));
-  $("playerNames").innerHTML = "";
+  const countInput = $("playerCount");
+  if (!countInput.checkValidity()) return;
+  const count = countInput.valueAsNumber;
+  const region = $("playerNames");
+  const previousNames = Array.from(region.querySelectorAll(".player-name"), (input) => input.value);
+  region.innerHTML = "";
   for (let i = 0; i < count; i += 1) {
     const label = document.createElement("label");
     label.textContent = `Player ${i + 1}`;
     const input = document.createElement("input");
     input.className = "player-name";
-    input.value = `Player ${i + 1}`;
+    input.value = previousNames[i] ?? `Player ${i + 1}`;
     label.appendChild(input);
-    $("playerNames").appendChild(label);
+    region.appendChild(label);
   }
   if ($("setupPlayerName") && !$("setupPlayerName").value.trim()) $("setupPlayerName").value = "Player 1";
 }
@@ -3464,7 +3488,7 @@ async function loadManualContent() {
   const target = $("manualContent");
   if (!target || target.dataset.loaded === "true") return;
   if (!manualLoadPromise) {
-    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=solo-replay-1").then((response) => {
+    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=online-computers-1").then((response) => {
       if (!response.ok) throw new Error("Manual could not be loaded.");
       return response.text();
     });
@@ -4212,7 +4236,8 @@ function finishTurn() {
 }
 
 function nextComputerAction() {
-  if (!isSoloGame() || game.phase === "gameover") return null;
+  if (!game?.computerPlayerIds?.length || game.phase === "gameover") return null;
+  if (game.computerHostId && (!onlineClient || !onlineGameId || sessionPlayerId !== game.computerHostId)) return null;
   const pending = pendingNuclearDecision();
   if (pending) {
     const defenderId = pending.defenderId;
@@ -4238,11 +4263,16 @@ let computerMoveTimer = null;
 
 function scheduleComputerMove() {
   clearTimeout(computerMoveTimer);
-  const action = nextComputerAction();
-  if (action) computerMoveTimer = setTimeout(action, 240);
+  if (game?.computerHostId && (onlineSaveTimer || onlineSaveInFlight)) return;
+  if (nextComputerAction()) {
+    computerMoveTimer = setTimeout(() => {
+      if (game?.computerHostId && (onlineSaveTimer || onlineSaveInFlight)) return;
+      nextComputerAction()?.();
+    }, 240);
+  }
 }
 
-function playComputerStep(player) {
+function computerFrontier(player) {
   const owned = ownedCountries(player.id);
   const intel = new Map(visibleCountriesFor(player.id).filter(({ visibility }) => visibility !== "Same region")
     .map(({ country }) => [country.name, {
@@ -4259,20 +4289,28 @@ function playComputerStep(player) {
   const ranked = owned.map((country) => ({ country, frontier: frontierScore(country) }))
     .sort((a, b) => b.frontier - a.frontier || countryTroops(b.country.name) - countryTroops(a.country.name));
 
+  return { ranked, intel };
+}
+
+function planComputerRecruits(player) {
+  const destination = computerFrontier(player).ranked[0]?.country.name;
+  if (!destination) return;
+  game.recruitPlans[player.id] = {
+    submitted: true,
+    placements: { [destination]: player.reserve },
+    round: game.round
+  };
+}
+
+function playComputerStep(player) {
   if (game.phase === "planning") {
-    const destination = ranked[0]?.country.name;
-    if (destination) {
-      game.recruitPlans[player.id] = {
-        submitted: true,
-        placements: { [destination]: player.reserve },
-        round: game.round
-      };
-    }
+    planComputerRecruits(player);
     saveGame();
     render();
     return;
   }
 
+  const { ranked, intel } = computerFrontier(player);
   if (game.turnStage === "transfer") {
     for (const { country: destination, frontier } of ranked) {
       if (!frontier) break;
@@ -4380,21 +4418,35 @@ function bindEvents() {
     render();
   });
   $("startGameButton").addEventListener("click", async () => {
-    const names = [...document.querySelectorAll(".player-name")].map((input) => input.value.trim()).filter(Boolean);
-    if (new Set(names).size !== names.length || names.length < 2) {
-      alert("Please enter at least two unique player names.");
+    const humanCount = $("playerCount");
+    const computerCount = $("onlineComputerCount");
+    if (!humanCount.reportValidity() || !computerCount.reportValidity()) return;
+    renderSetupNames();
+    const names = [...document.querySelectorAll(".player-name")].map((input) => input.value.trim());
+    const normalizedNames = names.map((name) => name.toLowerCase());
+    if (names.length + computerCount.valueAsNumber < 2) {
+      alert("Choose at least two players in total.");
+      return;
+    }
+    if (names.some((name) => !name) || new Set(normalizedNames).size !== names.length) {
+      alert("Enter a unique name for each human player.");
       return;
     }
     const creatorName = $("setupPlayerName").value.trim().toLowerCase();
-    const creator = names.find((name) => name.toLowerCase() === creatorName);
-    if (!creator) {
+    const creatorIndex = normalizedNames.indexOf(creatorName);
+    if (creatorIndex < 0) {
       alert("Your player name must exactly match one of the players in this game.");
       return;
     }
-    startGame(names);
-    const player = game.players.find((candidate) => candidate.name.toLowerCase() === creatorName);
-    setSession("player", player.id);
-    resetMapView(false);
+    const creatorId = `p${creatorIndex + 1}`;
+    const opponents = [];
+    for (let i = 1; opponents.length < computerCount.valueAsNumber; i += 1) {
+      const name = `Computer ${i}`;
+      if (!normalizedNames.includes(name.toLowerCase())) opponents.push(name);
+    }
+    const computerIds = opponents.map((_, i) => `p${names.length + i + 1}`);
+    setSession("player", creatorId);
+    startGame([...names, ...opponents], computerIds, creatorId);
     await createOnlineGame();
     render();
   });

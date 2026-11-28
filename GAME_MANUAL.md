@@ -18,14 +18,14 @@ Win by being the last player remaining on the board. A player is eliminated when
 
 1. Choose the number of players.
 2. Enter player names.
-3. Player order is alphabetical.
+3. Player order is randomized once when the game starts.
 4. Each player is randomly assigned 1 starting country.
 5. Each player starts with 10 troops in that country.
 6. Round 1 begins immediately with action turns. There are no recruits or transfers before the first round.
 
 ## Turn Order
 
-Turns follow alphabetical snake order.
+Turns follow a snake order based on the randomly chosen player list.
 
 Example with players A, B, C, and D:
 
@@ -452,7 +452,7 @@ If the forfeiting player was taking a turn, the snake order advances cleanly to 
 
 The app tracks hidden information, dice rolls, recruit carryover, region control, shared staging troops, nuclear retaliation chains, forfeit state, simultaneous recruit plans, and turn order.
 
-The game is designed for hostless online play. Players enter the shared Game ID and their exact player name to access their own view.
+Players enter the shared Game ID and their exact player name to access their own view. Online games may include up to 10 computer players. The creator's browser runs their turns and retaliation decisions; keep it open while the computers act, or rejoin as the creator to resume. Games without computer players do not require the creator to stay online.
 
 The player map shows only what the current player is allowed to know.
 
