@@ -2447,7 +2447,9 @@ function updateClaimTargets() {
 function updateAttackTargets() {
   const from = $("attackFrom").value;
   const options = from ? viableAttackOptionsFor(from) : [];
-  setOptions($("attackTo"), options, (o) => `${o.target} (${o.type}, max ${o.maxDice})`, (o) => o.target);
+  const select = $("attackTo");
+  setOptions(select, options, (o) => `${o.target} (${o.type}, max ${o.maxDice})`, (o) => o.target);
+  selectPreferredAttackTarget(select, from);
   updateAttackDice();
 }
 
@@ -3905,6 +3907,10 @@ function attackCountry(from, target, attackDice, requestedMove) {
     alert("That attack dice choice is not available.");
     return;
   }
+  attacker.lastAttackTarget = target;
+  if (contextAttackDraft?.key !== contextAttackDraftKey(from) || contextAttackDraft.target !== target) {
+    contextAttackDraft = null;
+  }
   if (option?.limited) {
     return handleLimitedAttack(attacker, from, target, option, requestedMove);
   }
@@ -4056,6 +4062,17 @@ function rememberContextAttack(form, move = null) {
   };
 }
 
+function selectPreferredAttackTarget(select, from, draftTarget) {
+  const owner = game.ownership[from];
+  const lastTarget = game.players.find(({ id }) => id === owner)?.lastAttackTarget;
+  for (const target of [draftTarget, lastTarget]) {
+    if (target && Array.from(select.options).some((option) => option.value === target)) {
+      select.value = target;
+      return;
+    }
+  }
+}
+
 function updateContextAttackDice(rootId = "mapDetails") {
   const root = $(rootId);
   if (!root) return;
@@ -4063,9 +4080,7 @@ function updateContextAttackDice(rootId = "mapDetails") {
     const from = form.dataset.from;
     const draft = contextAttackDraft?.key === contextAttackDraftKey(from) ? contextAttackDraft : null;
     const targetSelect = form.elements.target;
-    if (draft && Array.from(targetSelect.options).some((option) => option.value === draft.target)) {
-      targetSelect.value = draft.target;
-    }
+    selectPreferredAttackTarget(targetSelect, from, draft?.target);
     const target = form.querySelector('[name="target"]')?.value;
     const diceSelect = form.querySelector('[name="dice"]');
     const moveInput = form.querySelector('[name="move"]');
