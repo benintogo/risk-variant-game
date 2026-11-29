@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Risk Variant Game</title>
-    <link rel="stylesheet" href="styles.css?v=pinned-log-header-1">
+    <link rel="stylesheet" href="styles.css?v=owned-country-list-1">
   </head>
   <body>
     <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -323,6 +323,13 @@
             <div id="gameToolbarHeader"></div>
             <div id="turnToolbar"></div>
             <div id="planningToolbar" class="hidden"></div>
+            <section class="owned-country-list" aria-labelledby="ownedCountriesTitle">
+              <h3 id="ownedCountriesTitle">Your Countries</h3>
+              <table aria-labelledby="ownedCountriesTitle">
+                <thead><tr><th scope="col">Country</th><th scope="col">Troops</th></tr></thead>
+                <tbody id="ownedCountryRows"></tbody>
+              </table>
+            </section>
           </div>
         </aside>
         <div class="map-reference" role="group" aria-label="Game reference">
@@ -340,6 +347,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js?v=20260531-online-save-1"></script>
-    <script src="app.js?v=endgame-stats-1"></script>
+    <script src="app.js?v=owned-country-list-1"></script>
   </body>
 </html>

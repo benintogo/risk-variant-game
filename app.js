@@ -2362,6 +2362,24 @@ function renderRegionProgress(player, elementId) {
   `;
 }
 
+function renderOwnedCountryList(player) {
+  const owned = player ? ownedCountries(player.id) : [];
+  const rows = owned.map(({ name }) => {
+    const row = document.createElement("tr");
+    row.insertCell().textContent = name;
+    row.insertCell().textContent = countryTroops(name);
+    return row;
+  });
+  if (!rows.length) {
+    const row = document.createElement("tr");
+    const cell = row.insertCell();
+    cell.colSpan = 2;
+    cell.textContent = "No countries owned.";
+    rows.push(row);
+  }
+  $("ownedCountryRows").replaceChildren(...rows);
+}
+
 function renderMapHeadlineFor(player, elementId) {
   const element = $(elementId);
   if (!element) return;
@@ -3610,7 +3628,7 @@ async function loadManualContent() {
   const target = $("manualContent");
   if (!target || target.dataset.loaded === "true") return;
   if (!manualLoadPromise) {
-    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=endgame-stats-1").then((response) => {
+    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=owned-country-list-1").then((response) => {
       if (!response.ok) throw new Error("Manual could not be loaded.");
       return response.text();
     });
@@ -3700,6 +3718,7 @@ function render() {
   renderPlanning();
   renderTurn();
   renderVisible();
+  renderOwnedCountryList(visibleSessionPlayer());
   renderLog();
   const openOverlays = ["logTab", "manualTab"].filter((id) => !$(id).classList.contains("hidden"));
   showTab(preferredOpenTab());
@@ -3815,7 +3834,7 @@ function bindInteractivePlayerMap({ svgId, renderMap, selectCountry }) {
 }
 
 function bindMapControls() {
-  $("turnToolbar").append($("mapDetails"), $("unmappedVisible"), $("regionProgress"), $("mapTurnFlowButton"));
+  $("turnToolbar").append($("mapDetails"), $("unmappedVisible"), $("mapTurnFlowButton"), $("regionProgress"));
   $("planningToolbar").append($("planningMapDetails"), $("planningUnmappedVisible"), $("planningRegionProgress"));
   $("toggleGameToolbar").addEventListener("click", (event) => {
     const collapsed = $("gameToolbarContents").classList.toggle("hidden");

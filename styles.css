@@ -317,6 +317,27 @@ td {
   min-width: 420px;
 }
 
+.owned-country-list {
+  margin-top: 16px;
+}
+
+.owned-country-list h3 {
+  margin-bottom: 10px;
+}
+
+.owned-country-list table {
+  min-width: 0;
+}
+
+.owned-country-list th {
+  position: static;
+}
+
+.owned-country-list :is(th, td):last-child:not([colspan]) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .stack {
   display: grid;
   gap: 8px;
