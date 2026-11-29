@@ -1247,24 +1247,40 @@ function announceNewRegionControls(playerId) {
 
 function calculateRecruits() {
   if (game.phase === "gameover" || game.incomeCalculatedRound === game.round) return 0;
+  const completedRound = game.round - 1;
+  const turnsByPlayer = new Map();
+  const legacyTurnLabels = new Map(game.players.map(({ id, name }) => [`After ${name}'s turn in round ${completedRound}`, id]));
+  let totalTurns = 0;
+  for (const snapshot of game.turnHistory) {
+    if (snapshot.round !== completedRound) continue;
+    const playerId = snapshot.playerId || legacyTurnLabels.get(snapshot.label);
+    if (!playerId) continue;
+    turnsByPlayer.set(playerId, (turnsByPlayer.get(playerId) || 0) + 1);
+    totalTurns += 1;
+  }
+
   let totalAwarded = 0;
   for (const player of activePlayers()) {
     const magnitudeSum = ownedCountries(player.id).reduce((sum, country) => sum + country.magnitude, 0);
-    const raw = magnitudeSum / 25 + player.carry;
-    const base = Math.floor(raw);
-    player.carry = Number((raw - base).toFixed(8));
     const regions = controlledRegions(player.id);
     const bonus = regions.reduce((sum, region) => sum + (REGION_BONUSES[region] || 0), 0);
     const penaltyBefore = Math.max(0, Number(player.nuclearRecruitPenaltyRemaining || 0));
     const withheld = Math.min(bonus, penaltyBefore);
     const awardedBonus = bonus - withheld;
     player.nuclearRecruitPenaltyRemaining = penaltyBefore - withheld;
-    player.reserve += base + awardedBonus;
-    totalAwarded += base + awardedBonus;
+    // Recruit value is stored in 1/25 units here to avoid flooring a rounded-down decimal.
+    const subtotal = magnitudeSum + Math.round(player.carry * 25) + awardedBonus * 25;
+    const playerTurns = turnsByPlayer.get(player.id) || 0;
+    const recruits = totalTurns
+      ? Math.floor(subtotal * (totalTurns - playerTurns) / (25 * totalTurns))
+      : Math.floor(subtotal / 25);
+    player.carry = (subtotal - recruits * 25) / 25;
+    player.reserve += recruits;
+    totalAwarded += recruits;
     const penaltyText = withheld > 0
       ? ` The nuclear start penalty withheld ${withheld} from the region bonus. ${player.nuclearRecruitPenaltyRemaining} of the penalty remains.`
       : "";
-    addPrivateLog(`${player.name} earned ${base + awardedBonus} recruits (${base} from country magnitude and ${awardedBonus} from region bonuses). The fraction carried to the next round is ${player.carry.toFixed(2)}.${penaltyText}`, [player.id]);
+    addPrivateLog(`${player.name} earned ${recruits} recruits. Of the ${(subtotal / 25).toFixed(2)} recruit subtotal, ${player.carry.toFixed(2)} carries over to the next round.${penaltyText}`, [player.id]);
   }
   game.incomeCalculatedRound = game.round;
   return totalAwarded;
@@ -3476,7 +3492,7 @@ async function loadManualContent() {
   const target = $("manualContent");
   if (!target || target.dataset.loaded === "true") return;
   if (!manualLoadPromise) {
-    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=keep-conquest-move-1").then((response) => {
+    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=turn-weighted-recruits-1").then((response) => {
       if (!response.ok) throw new Error("Manual could not be loaded.");
       return response.text();
     });

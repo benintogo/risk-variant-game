@@ -63,24 +63,17 @@ If any player receives recruits, all players with recruits submit recruit plans 
 
 ## Recruits
 
-Each player receives recruits based on the total magnitude of the countries they own.
+At the start of each new round, calculate recruits using the countries you own and the turns completed in the round that just ended.
 
 ```text
-base recruits = floor((sum of owned country magnitudes / 25) + carried fraction)
+subtotal = (sum of owned country magnitudes / 25) + carryover + region bonuses after nuclear penalties
+recruits = floor(subtotal × (1 - your completed turns / all completed turns))
+carryover = subtotal - recruits
 ```
 
-Any fractional remainder carries over to that player's next round.
+Count each completed turn separately, including passes and back-to-back turns at the ends of the snake. If you had no turns, use the full subtotal before rounding down. The unawarded portion of the original subtotal carries into the next round, even if it is more than one recruit.
 
-Example:
-
-```text
-Owned magnitude total: 61
-61 / 25 = 2.44
-Player receives 2 recruits
-0.44 carries over
-```
-
-Region bonuses are added after base recruits.
+For example, if your subtotal is 10.2 and you took 1 of the 10 turns, multiply 10.2 by 0.9 to get 9.18. You receive 9 recruits and carry over 1.2.
 
 ### Nuclear Recruit Penalties
 
@@ -88,13 +81,13 @@ Region bonus recruits can be withheld only by starting nuclear-country penalties
 
 If a player starts the game on a nuclear country, they receive a penalty equal to that country's magnitude. The first region bonus recruits they would receive are withheld until the penalty is fully paid.
 
-Example: A player starts on a magnitude 9 nuclear country. Across future rounds, the first 9 region bonus recruits they earn are withheld. If they earn 4 region bonus recruits in one round and 6 in a later round, they receive 0 from the first bonus, 1 from the second bonus, and the penalty is then complete.
+Example: A player starts on a magnitude 9 nuclear country. If they earn a region bonus of 4 in one round and 6 in a later round, they add 0 from the first bonus and 1 from the second bonus to their respective subtotals. The penalty is then complete.
 
 Nuclear recruit penalties only withhold region bonus recruits. They do not reduce magnitude-based recruits.
 
 ## Region Bonuses
 
-If a player controls every country in a region at the beginning of a round, they receive that region's bonus.
+If a player controls every country in a region at the beginning of a round, that region's bonus counts toward the recruit subtotal, subject to any remaining nuclear starting penalty.
 
 | Region | Bonus |
 |---|---:|
