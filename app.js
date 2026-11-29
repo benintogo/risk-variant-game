@@ -115,6 +115,7 @@ let moderatorMapDrag = null;
 let selectedTimelineCountry = null;
 let timelinePlaybackTimer = null;
 let contextAttackDraft = null;
+let contextClaimDraft = null;
 let suppressMapClick = false;
 let suppressModeratorMapClick = false;
 const localMapSelections = new Map();
@@ -690,6 +691,7 @@ function victoryText(player) {
 function startGame(names, computerPlayerIds = [], computerHostId = null) {
   localMapSelections.clear();
   contextAttackDraft = null;
+  contextClaimDraft = null;
   game = blankState();
   if (computerPlayerIds.length) {
     game.computerPlayerIds = computerPlayerIds;
@@ -4094,7 +4096,7 @@ function attackCountry(from, target, attackDice, requestedMove) {
     return;
   }
   attacker.lastAttackTarget = target;
-  if (contextAttackDraft?.key !== contextAttackDraftKey(from) || contextAttackDraft.target !== target) {
+  if (contextAttackDraft?.key !== contextActionDraftKey(from) || contextAttackDraft.target !== target) {
     contextAttackDraft = null;
   }
   if (option?.limited) {
@@ -4230,12 +4232,12 @@ function handleLimitedAttack(attacker, from, target, option, requestedMove) {
   render();
 }
 
-function contextAttackDraftKey(from) {
+function contextActionDraftKey(from) {
   return JSON.stringify([game.soloSaveId || onlineGameId, currentPlayer()?.id, game.turnHistory.length, from]);
 }
 
 function rememberContextAttack(form, move) {
-  const key = contextAttackDraftKey(form.dataset.from);
+  const key = contextActionDraftKey(form.dataset.from);
   contextAttackDraft = {
     key,
     target: form.elements.target.value,
@@ -4243,10 +4245,9 @@ function rememberContextAttack(form, move) {
   };
 }
 
-function rememberContextAttackMove(form) {
-  const input = form.elements.move;
+function enteredTroopAmount(input) {
   const value = input.valueAsNumber;
-  rememberContextAttack(form, Number.isInteger(value) && value > 0 ? value : input.value);
+  return Number.isInteger(value) && value > 0 ? value : input.value;
 }
 
 function selectPreferredAttackTarget(select, from, draftTarget) {
@@ -4265,7 +4266,7 @@ function updateContextAttackDice(rootId = "mapDetails") {
   if (!root) return;
   root.querySelectorAll('[data-context-action="attack"]').forEach((form) => {
     const from = form.dataset.from;
-    const draft = contextAttackDraft?.key === contextAttackDraftKey(from) ? contextAttackDraft : null;
+    const draft = contextAttackDraft?.key === contextActionDraftKey(from) ? contextAttackDraft : null;
     const targetSelect = form.elements.target;
     selectPreferredAttackTarget(targetSelect, from, draft?.target);
     const target = form.querySelector('[name="target"]')?.value;
@@ -4294,13 +4295,19 @@ function updateContextClaimAmount(rootId = "mapDetails") {
   const root = $(rootId);
   if (!root) return;
   root.querySelectorAll('[data-context-action="claim"]').forEach((form) => {
-    const target = countryByName.get(form.querySelector('[name="target"]')?.value);
-    const input = form.querySelector('[name="amount"]');
+    const from = form.dataset.from;
+    const draft = contextClaimDraft?.key === contextActionDraftKey(from) ? contextClaimDraft : null;
+    const { target: select, amount: input } = form.elements;
+    if (draft && Array.from(select.options).some((option) => option.value === draft.target)) {
+      select.value = draft.target;
+    }
+    const target = countryByName.get(select.value);
     const min = Math.max(1, target?.magnitude || 0);
-    const max = Math.max(1, countryTroops(form.dataset.from) - 1);
+    const max = Math.max(1, movableTroops(from));
     input.min = String(min);
     input.max = String(max);
-    input.value = String(max);
+    const amount = draft?.target === select.value ? draft.amount : max;
+    input.value = String(typeof amount === "number" ? Math.min(max, amount) : amount);
   });
 }
 
@@ -4343,11 +4350,8 @@ function submitContextAction(form) {
     return;
   }
   if (action === "claim") {
-    $("claimFrom").value = form.dataset.from;
-    updateClaimTargets();
-    $("claimTo").value = form.elements.target.value;
-    $("claimAmount").value = form.elements.amount.value;
-    $("claimForm").requestSubmit();
+    if (!playerSessionCanAct()) return;
+    claimCountry(form.dataset.from, form.elements.target.value, form.elements.amount.valueAsNumber);
     return;
   }
   if (action === "attack") {
@@ -4408,6 +4412,7 @@ function claimCountry(from, target, amount) {
   addPrivateLog(`${player.name} claimed ${target} from ${from} with ${troopCount(amount)}.`, [player.id]);
   announceNewRegionControls(player.id);
   if (targetIsNuclear) {
+    logPreRetaliationGarrison(from, target, player.id);
     applyNuclearRetaliation({
       targetName: target,
       actorId: player.id,
@@ -4681,9 +4686,16 @@ function bindEvents() {
   ["mapDetails", "planningMapDetails"].forEach((id) => {
     $(id).addEventListener("input", (event) => {
       const input = event.target;
-      const form = input.closest('[data-context-action="attack"]');
-      if (form && input === form.elements.move) {
-        rememberContextAttackMove(form);
+      const form = input.closest("[data-context-action]");
+      if (form?.dataset.contextAction === "attack" && input === form.elements.move) {
+        rememberContextAttack(form, enteredTroopAmount(input));
+      }
+      if (form?.dataset.contextAction === "claim" && input === form.elements.amount) {
+        contextClaimDraft = {
+          key: contextActionDraftKey(form.dataset.from),
+          target: form.elements.target.value,
+          amount: enteredTroopAmount(input)
+        };
       }
     });
     $(id).addEventListener("change", (event) => {
@@ -4691,7 +4703,10 @@ function bindEvents() {
         rememberContextAttack(event.target.form);
         updateContextAttackDice(id);
       }
-      if (event.target.closest('[data-context-action="claim"]')) updateContextClaimAmount(id);
+      if (event.target.matches('[data-context-action="claim"] select[name="target"]')) {
+        contextClaimDraft = null;
+        updateContextClaimAmount(id);
+      }
     });
     $(id).addEventListener("submit", (event) => {
       const form = event.target.closest("[data-context-action]");
