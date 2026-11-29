@@ -2254,6 +2254,13 @@ function updatePlaceCountries() {
   $("placeAmount").value = Math.min(Math.max(1, Number($("placeAmount").value || 1)), Math.max(1, max));
 }
 
+function transferDestinationsFor(playerId, from) {
+  if (!from) return [];
+  return [...ownedCountries(playerId), ...SHARED_STAGING_PLACES]
+    .filter(({ name }) => name !== from && hasOwnedTransferPath(playerId, from, name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function updateTransferCountries() {
   const player = visibleSessionPlayer();
   const playerId = player?.id;
@@ -2270,12 +2277,7 @@ function updateTransferCountries() {
   }
   setOptions($("transferFrom"), origins, (country) => `${country.name} (${isSharedStaging(country.name) ? sharedStagingTroops(country.name, playerId) : movableTroops(country.name)} movable)`, (country) => country.name);
   const from = $("transferFrom").value;
-  const destinations = from
-    ? [
-        ...allOwned.filter((country) => country.name !== from && hasOwnedTransferPath(playerId, from, country.name)),
-        ...SHARED_STAGING_PLACES.filter((place) => !isSharedStaging(from) && hasOwnedTransferPath(playerId, from, place.name))
-      ]
-    : [];
+  const destinations = transferDestinationsFor(playerId, from);
   setOptions($("transferTo"), destinations, (country) => country.name, (country) => country.name);
   const to = $("transferTo").value;
   const max = from ? (isSharedStaging(from) ? sharedStagingTroops(from, playerId) : movableTroops(from)) : 0;
@@ -2844,7 +2846,8 @@ function visibleDetailHtml(country, visibility, playerId) {
 }
 
 function contextualActionHtml(country, playerId, detailsId) {
-  if (!country || !playerId || isSharedStaging(country.name)) return "";
+  if (!country || !playerId) return "";
+  const sharedStaging = isSharedStaging(country.name);
   const owner = game.ownership[country.name];
   const current = currentPlayer();
   const isOwnCountry = owner === playerId;
@@ -2862,11 +2865,13 @@ function contextualActionHtml(country, playerId, detailsId) {
       </form>
     `;
   }
-  if (game.phase !== "turn" || !playerSessionCanAct() || !current || current.id !== playerId || !isOwnCountry) return "";
+  if (game.phase !== "turn" || !playerSessionCanAct() || !current || current.id !== playerId) return "";
   if (game.turnStage === "transfer") {
-    const destinations = ownedCountries(playerId)
-      .filter((candidate) => candidate.name !== country.name && hasOwnedTransferPath(playerId, country.name, candidate.name));
-    if (!destinations.length || movableTroops(country.name) < 1) return "";
+    if (!isOwnCountry && !sharedStaging) return "";
+    const max = movableTroops(country.name);
+    if (max < 1) return "";
+    const destinations = transferDestinationsFor(playerId, country.name);
+    if (!destinations.length) return "";
     return `
       <form class="map-action-panel" data-context-action="transfer" data-from="${country.name}">
         <label>Transfer to
@@ -2875,12 +2880,13 @@ function contextualActionHtml(country, playerId, detailsId) {
           </select>
         </label>
         <label>Troops
-          <input name="amount" type="number" min="1" max="${movableTroops(country.name)}" value="${movableTroops(country.name)}">
+          <input name="amount" type="number" min="1" max="${max}" value="${max}">
         </label>
         <button type="submit" class="primary">Transfer</button>
       </form>
     `;
   }
+  if (!isOwnCountry || sharedStaging) return "";
   const claims = claimOptionsFor(country.name);
   const attacks = viableAttackOptionsFor(country.name);
   return `
