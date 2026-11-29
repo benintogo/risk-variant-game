@@ -4067,6 +4067,18 @@ function resolveEndOfTurnTransfers() {
   return true;
 }
 
+function moveConqueringTroops(from, target, attackerId, requestedMove) {
+  const move = Math.min(requestedMove, movableTroops(from));
+  setCountryOwner(target, attackerId);
+  game.troops[target] = move;
+  game.troops[from] -= move;
+  return move;
+}
+
+function logPreRetaliationGarrison(from, target, attackerId) {
+  addPrivateLog(`After moving ${troopCount(countryTroops(target))} into ${target}, ${troopCount(countryTroops(from))} remained in ${from} before retaliation.`, [attackerId]);
+}
+
 function attackCountry(from, target, attackDice, requestedMove) {
   if (game?.phase !== "turn" || pendingNuclearDecision() || game.turnStage !== "attack") return;
   const attacker = currentPlayer();
@@ -4075,6 +4087,10 @@ function attackCountry(from, target, attackDice, requestedMove) {
   const maxAttackDice = option ? attackKeptDiceMaxFor(from, option.maxDice) : 0;
   if (!option || attackDice < 1 || attackDice > maxAttackDice) {
     alert("That attack dice choice is not available.");
+    return;
+  }
+  if (!Number.isInteger(requestedMove) || requestedMove < 1) {
+    if (!isComputerPlayer(attacker.id)) alert("Enter a whole number of troops to move on conquest.");
     return;
   }
   attacker.lastAttackTarget = target;
@@ -4104,11 +4120,7 @@ function attackCountry(from, target, attackDice, requestedMove) {
   addPrivateLog(`${attacker.name} attacked ${target} from ${from}. ${rolls} ${losses}`, [attacker.id, defenderId]);
   let conquered = false;
   if (countryTroops(target) <= 0 && game.ownership[from] === attacker.id && countryTroops(from) > 1) {
-    const move = Math.max(1, Math.min(requestedMove || attackDice, countryTroops(from) - 1));
-    setCountryOwner(target, attacker.id);
-    game.troops[target] = move;
-    game.troops[from] -= move;
-    if (countryTroops(from) <= 0) removeCountryOwner(from);
+    const move = moveConqueringTroops(from, target, attacker.id, requestedMove);
     conquered = true;
     addPrivateLog(`${attacker.name} conquered ${target}, taking it from ${playerName(defenderId)}, and moved in ${troopCount(move)}.`, [attacker.id, defenderId]);
     announceNewRegionControls(attacker.id);
@@ -4117,6 +4129,7 @@ function attackCountry(from, target, attackDice, requestedMove) {
     addPrivateLog(`${target} became unowned after ${attacker.name}'s attack from ${from}.`, [attacker.id, defenderId]);
   }
   if (targetIsNuclear) {
+    if (conquered) logPreRetaliationGarrison(from, target, attacker.id);
     applyNuclearRetaliation({
       targetName: target,
       actorId: attacker.id,
@@ -4137,7 +4150,6 @@ function handleLimitedAttack(attacker, from, target, option, requestedMove) {
   const targetIsNuclear = isNuclearPower(target, defenderId);
   if (!defenderId) {
     const minimumMove = Math.max(1, targetCountry.magnitude);
-    requestedMove ||= minimumMove;
     const movable = countryTroops(from) - 1;
     if (requestedMove > movable) {
       if (!isComputerPlayer(attacker.id)) alert("The starting country does not have enough movable troops.");
@@ -4153,6 +4165,7 @@ function handleLimitedAttack(attacker, from, target, option, requestedMove) {
       addPrivateLog(`${attacker.name} claimed unowned ${target} from ${from} with ${troopCount(requestedMove)}.`, [attacker.id]);
       announceNewRegionControls(attacker.id);
       if (targetIsNuclear) {
+        logPreRetaliationGarrison(from, target, attacker.id);
         applyNuclearRetaliation({
           targetName: target,
           actorId: attacker.id,
@@ -4188,11 +4201,7 @@ function handleLimitedAttack(attacker, from, target, option, requestedMove) {
   if (defenderLoss > 0) {
     game.troops[target] -= defenderLoss;
     if (countryTroops(target) <= 0 && game.ownership[from] === attacker.id && countryTroops(from) > 1) {
-      const move = Math.max(1, Math.min(requestedMove || 1, countryTroops(from) - 1));
-      setCountryOwner(target, attacker.id);
-      game.troops[target] = move;
-      game.troops[from] -= move;
-      if (countryTroops(from) <= 0) removeCountryOwner(from);
+      const move = moveConqueringTroops(from, target, attacker.id, requestedMove);
       conquered = true;
       addPrivateLog(`${attacker.name} conquered ${target} from ${from} and moved in ${troopCount(move)}.`, [attacker.id, defenderId]);
       announceNewRegionControls(attacker.id);
@@ -4206,6 +4215,7 @@ function handleLimitedAttack(attacker, from, target, option, requestedMove) {
     addPrivateLog(`${attacker.name} attacked ${target} from ${from}. No outcome was visible.`, [attacker.id]);
   }
   if (targetIsNuclear) {
+    if (conquered) logPreRetaliationGarrison(from, target, attacker.id);
     applyNuclearRetaliation({
       targetName: target,
       actorId: attacker.id,
@@ -4224,12 +4234,19 @@ function contextAttackDraftKey(from) {
   return JSON.stringify([game.soloSaveId || onlineGameId, currentPlayer()?.id, game.turnHistory.length, from]);
 }
 
-function rememberContextAttack(form, move = null) {
+function rememberContextAttack(form, move) {
+  const key = contextAttackDraftKey(form.dataset.from);
   contextAttackDraft = {
-    key: contextAttackDraftKey(form.dataset.from),
+    key,
     target: form.elements.target.value,
-    move
+    move: move ?? (contextAttackDraft?.key === key ? contextAttackDraft.move : null)
   };
+}
+
+function rememberContextAttackMove(form) {
+  const input = form.elements.move;
+  const value = input.valueAsNumber;
+  rememberContextAttack(form, Number.isInteger(value) && value > 0 ? value : input.value);
 }
 
 function selectPreferredAttackTarget(select, from, draftTarget) {
@@ -4267,7 +4284,8 @@ function updateContextAttackDice(rootId = "mapDetails") {
     if (moveInput) {
       const movable = Math.max(1, countryTroops(from) - 1);
       moveInput.max = String(movable);
-      moveInput.value = String(draft && draft.target === target && draft.move !== null ? Math.min(movable, draft.move) : movable);
+      const move = draft?.move ?? movable;
+      moveInput.value = String(typeof move === "number" ? Math.min(movable, move) : move);
     }
   });
 }
@@ -4333,13 +4351,8 @@ function submitContextAction(form) {
     return;
   }
   if (action === "attack") {
-    $("attackFrom").value = form.dataset.from;
-    updateAttackTargets();
-    $("attackTo").value = form.elements.target.value;
-    updateAttackDice();
-    $("attackDice").value = form.elements.dice.value;
-    $("conquestMove").value = form.elements.move.value;
-    $("attackForm").requestSubmit();
+    if (!playerSessionCanAct()) return;
+    attackCountry(form.dataset.from, form.elements.target.value, Number(form.elements.dice.value), form.elements.move.valueAsNumber);
     return;
   }
   if (action === "transfer") {
@@ -4670,7 +4683,7 @@ function bindEvents() {
       const input = event.target;
       const form = input.closest('[data-context-action="attack"]');
       if (form && input === form.elements.move) {
-        rememberContextAttack(form, input.validity.valid ? input.valueAsNumber : null);
+        rememberContextAttackMove(form);
       }
     });
     $(id).addEventListener("change", (event) => {
