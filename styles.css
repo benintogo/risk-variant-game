@@ -953,8 +953,118 @@ form.map-action-panel {
   margin: 4px 0 0;
 }
 
-#gameView:has(#timelineTab:not(.hidden)) #gameToolbar {
+#gameView:has(#timelineTab:not(.hidden), #statsTab:not(.hidden)) #gameToolbar,
+#gameView:has(#statsTab:not(.hidden)) #mapNavigation {
   display: none;
+}
+
+#gameView:has(#statsTab:not(.hidden)) .map-reference {
+  bottom: 12px;
+}
+
+#statsTab {
+  position: absolute;
+  inset: 58px 0 60px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #132325;
+  color: #ecf3f0;
+  padding: 14px max(14px, calc((100% - 1140px) / 2));
+  scrollbar-color: #718985 #132325;
+}
+
+.stats-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.stats-heading h2,
+.stats-heading p {
+  margin: 0;
+}
+
+.stats-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 20px;
+}
+
+.stats-charts figure {
+  min-width: 0;
+  margin: 0;
+  border-top: 1px solid #526a68;
+  padding-top: 10px;
+}
+
+.stats-charts figcaption {
+  font-weight: 700;
+}
+
+.stats-charts svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 480 / 220;
+}
+
+.stats-charts text {
+  fill: #c2d2ce;
+  font-size: 12px;
+}
+
+.stats-gridline {
+  stroke: #485b5a;
+}
+
+.stats-cursor {
+  stroke: #ecf3f0;
+  stroke-dasharray: 3 3;
+}
+
+.stats-scrubber {
+  padding: 12px 0;
+}
+
+.stats-scrubber input {
+  display: block;
+  width: 100%;
+  margin: 6px 0 0;
+}
+
+.stats-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  background: transparent;
+}
+
+.stats-table th,
+.stats-table td {
+  position: static;
+  background: transparent;
+  color: inherit;
+  border-color: #526a68;
+  overflow-wrap: anywhere;
+}
+
+.stats-table th:first-child {
+  width: 56%;
+}
+
+.stats-table :is(th, td):not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 8px;
+  vertical-align: middle;
 }
 
 .unmapped-list {

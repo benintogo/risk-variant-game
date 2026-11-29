@@ -3485,6 +3485,118 @@ function renderTimelineMap() {
   renderTimelineDetails(snapshot);
 }
 
+function snapshotPlayerCounts(snapshot) {
+  const counts = new Map(game.players.map(({ id }) => [id, { countries: 0, troops: 0 }]));
+  for (const [country, owner] of Object.entries(snapshot.ownership || {})) {
+    const player = counts.get(owner);
+    if (!player || isSharedStaging(country)) continue;
+    player.countries += 1;
+    player.troops += Number(snapshot.troops?.[country] || 0);
+  }
+  for (const place of SHARED_STAGING_PLACES) {
+    const config = sharedStagingConfig(place.name);
+    for (const [owner, troops] of Object.entries(snapshot[config.troopsKey] || {})) {
+      const player = counts.get(owner);
+      if (player) player.troops += Number(troops || 0);
+    }
+  }
+  return counts;
+}
+
+const STATS_CHART = { left: 48, right: 463, top: 12, bottom: 192 };
+
+function statsChartX(index, length) {
+  const { left, right } = STATS_CHART;
+  return length === 1 ? (left + right) / 2 : left + index / (length - 1) * (right - left);
+}
+
+function renderStatsChart(svg, history, metric) {
+  svg.replaceChildren();
+  svg.setAttribute("viewBox", "0 0 480 220");
+  const { left, right, top, bottom } = STATS_CHART;
+  let max = 0;
+  for (const counts of history) {
+    for (const value of counts.values()) max = Math.max(max, value[metric]);
+  }
+  const step = Math.max(1, Math.ceil(max / 4));
+  const chartY = (value) => bottom - value / (step * 4) * (bottom - top);
+  for (let value = 0; value <= step * 4; value += step) {
+    const y = chartY(value);
+    appendSvgElement(svg, "line", { x1: left, x2: right, y1: y, y2: y, class: "stats-gridline" });
+    appendSvgElement(svg, "text", { x: left - 6, y: y + 4, "text-anchor": "end" }).textContent = value;
+  }
+  const tickCount = Math.min(5, history.length);
+  for (let tick = 0; tick < tickCount; tick += 1) {
+    const index = tickCount === 1 ? 0 : Math.round(tick * (history.length - 1) / (tickCount - 1));
+    appendSvgElement(svg, "text", {
+      x: statsChartX(index, history.length), y: bottom + 18, "text-anchor": "middle"
+    }).textContent = index + 1;
+  }
+  for (const { id, name } of game.players) {
+    const color = playerColor(id);
+    const points = history.map((counts, index) => `${statsChartX(index, history.length).toFixed(2)},${chartY(counts.get(id)[metric]).toFixed(2)}`);
+    const trace = points.length === 1
+      ? appendSvgElement(svg, "circle", { cx: statsChartX(0, 1), cy: chartY(history[0].get(id)[metric]), r: 4, fill: color })
+      : appendSvgElement(svg, "polyline", { points: points.join(" "), fill: "none", stroke: color, "stroke-width": 2 });
+    appendSvgElement(trace, "title").textContent = name;
+  }
+  appendSvgElement(svg, "line", { y1: top, y2: bottom, class: "stats-cursor", "pointer-events": "none" });
+}
+
+function endgameSnapshots() {
+  return game.turnHistory.length ? game.turnHistory : [{ ...game, label: "Final board" }];
+}
+
+function renderStatsMoment(snapshots) {
+  const index = game.timelineIndex = Math.max(0, Math.min(game.timelineIndex, snapshots.length - 1));
+  const snapshot = snapshots[index];
+  const label = snapshot.label === "Game over: You wins" ? "Game over: You win" : snapshot.label;
+  const moment = `Board update ${index + 1} of ${snapshots.length}${label ? `: ${label}` : ""}`;
+  $("statsMoment").textContent = moment;
+  $("statsSlider").value = String(index);
+  $("statsSlider").setAttribute("aria-valuetext", moment);
+  const x = statsChartX(index, snapshots.length);
+  for (const id of ["countriesChart", "troopsChart"]) {
+    const cursor = $(id).querySelector(".stats-cursor");
+    cursor.setAttribute("x1", x);
+    cursor.setAttribute("x2", x);
+  }
+  const counts = snapshotPlayerCounts(snapshot);
+  $("statsRows").replaceChildren(...game.players.map(({ id, name }) => {
+    const row = document.createElement("tr");
+    const player = document.createElement("th");
+    player.scope = "row";
+    const swatch = document.createElement("span");
+    swatch.className = "stats-swatch";
+    swatch.style.backgroundColor = playerColor(id);
+    player.append(swatch, name);
+    row.appendChild(player);
+    for (const value of [counts.get(id).countries, counts.get(id).troops]) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.appendChild(cell);
+    }
+    return row;
+  }));
+}
+
+function endgameResultText() {
+  const winningPlayer = winner();
+  if (winningPlayer) return victoryText(winningPlayer);
+  return isSoloGame() && activePlayers().length ? "You were eliminated" : "Draw";
+}
+
+function renderEndgameStats() {
+  const snapshots = endgameSnapshots();
+  const history = snapshots.map(snapshotPlayerCounts);
+  $("statsResult").textContent = endgameResultText();
+  $("statsSlider").max = String(snapshots.length - 1);
+  $("statsSlider").disabled = snapshots.length < 2;
+  renderStatsChart($("countriesChart"), history, "countries");
+  renderStatsChart($("troopsChart"), history, "troops");
+  renderStatsMoment(snapshots);
+}
+
 function renderLog() {
   const items = game.log.filter(canSeeLogEntry).map(logText).filter(Boolean).map((message) => {
     const item = document.createElement("li");
@@ -3498,7 +3610,7 @@ async function loadManualContent() {
   const target = $("manualContent");
   if (!target || target.dataset.loaded === "true") return;
   if (!manualLoadPromise) {
-    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=turn-weighted-recruits-1").then((response) => {
+    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=endgame-stats-1").then((response) => {
       if (!response.ok) throw new Error("Manual could not be loaded.");
       return response.text();
     });
@@ -3519,6 +3631,7 @@ function canOpenTab(name) {
   if (!game) return false;
   if (name === "moderator") return false;
   if (name === "timeline") return isSoloGame() && game.phase === "gameover" && game.turnHistory.length > 0;
+  if (name === "stats") return game.phase === "gameover";
   if (name === "planning") return game.phase === "planning";
   if (name === "turn") return true;
   if (name === "manual") return true;
@@ -3532,7 +3645,9 @@ function renderTabs() {
 }
 
 function preferredOpenTab() {
-  if (canOpenTab("timeline")) return "timeline";
+  if (canOpenTab("stats")) {
+    return canOpenTab("timeline") && $("statsTab").classList.contains("hidden") ? "timeline" : "stats";
+  }
   if (canOpenTab("planning")) return "planning";
   if (canOpenTab("turn")) return "turn";
   return "log";
@@ -3552,6 +3667,7 @@ function render() {
   $("gameView").classList.toggle("hidden", !game);
   $("resumeSinglePlayerButton").classList.toggle("hidden", !localStorage.getItem(SOLO_SAVE_KEY));
   $("refreshGameButton").classList.toggle("hidden", isSoloGame());
+  $("endgameViewButton").classList.toggle("hidden", !canOpenTab("timeline"));
   const gameIdBox = $("headerGameIdBox");
   gameIdBox.classList.toggle("hidden", !game || !onlineGameId);
   if (!game || !onlineGameId) gameIdBox.open = false;
@@ -3612,9 +3728,13 @@ function showTab(name) {
     renderVisible();
   }
   if (name === "timeline") {
-    const winningPlayer = winner();
-    $("timelineResult").textContent = winningPlayer ? victoryText(winningPlayer) : activePlayers().length ? "You were eliminated" : "Draw";
+    $("endgameViewButton").textContent = "Statistics";
+    $("timelineResult").textContent = endgameResultText();
     renderTimelineMap();
+  }
+  if (name === "stats") {
+    $("endgameViewButton").textContent = "Replay Map";
+    renderEndgameStats();
   }
 }
 
@@ -3862,7 +3982,7 @@ function resolvePlanning() {
   game.consecutivePasses = [];
   game.recruitPlans = {};
   addLog(`Recruit placement is complete. Turns resume in round ${game.round}.`);
-  if (isSoloGame()) recordTurnSnapshot(`Round ${game.round}: Recruits placed`);
+  recordTurnSnapshot(`Round ${game.round}: Recruits placed`);
   saveGame();
   showTab("turn");
   render();
@@ -4631,6 +4751,15 @@ function bindEvents() {
     if (!canOpenTab("timeline")) return;
     game.timelineIndex = Number($("timelineSlider").value || 0);
     renderTimelineMap();
+  });
+  $("endgameViewButton").addEventListener("click", () => {
+    if (!canOpenTab("timeline")) return;
+    showTab($("statsTab").classList.contains("hidden") ? "stats" : "timeline");
+  });
+  $("statsSlider").addEventListener("input", () => {
+    if (!canOpenTab("stats")) return;
+    game.timelineIndex = $("statsSlider").valueAsNumber;
+    renderStatsMoment(endgameSnapshots());
   });
 }
 

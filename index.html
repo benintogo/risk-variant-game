@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Risk Variant Game</title>
-    <link rel="stylesheet" href="styles.css?v=solo-replay-1">
+    <link rel="stylesheet" href="styles.css?v=endgame-stats-1">
   </head>
   <body>
     <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -144,6 +144,31 @@
             <output id="timelineLabel" for="timelineSlider"></output>
             <input id="timelineSlider" type="range" min="0" max="0" value="0" aria-label="Replay timeline">
           </div>
+        </section>
+
+        <section id="statsTab" class="tab-view hidden" aria-labelledby="statsTitle">
+          <header class="stats-heading">
+            <h2 id="statsTitle">Game Statistics</h2>
+            <p id="statsResult"></p>
+          </header>
+          <div class="stats-charts">
+            <figure>
+              <figcaption>Countries Owned</figcaption>
+              <svg id="countriesChart" role="img" aria-label="Countries owned by each player over the game"></svg>
+            </figure>
+            <figure>
+              <figcaption>Total Troops</figcaption>
+              <svg id="troopsChart" role="img" aria-label="Total troops for each player over the game"></svg>
+            </figure>
+          </div>
+          <div class="stats-scrubber">
+            <output id="statsMoment" for="statsSlider"></output>
+            <input id="statsSlider" type="range" min="0" max="0" value="0" aria-label="Statistics timeline">
+          </div>
+          <table class="stats-table">
+            <thead><tr><th scope="col">Player</th><th scope="col">Countries</th><th scope="col">Troops</th></tr></thead>
+            <tbody id="statsRows"></tbody>
+          </table>
         </section>
 
         <section id="planningTab" class="tab-view hidden">
@@ -288,6 +313,7 @@
           <button id="refreshGameButton" class="map-tool-button" type="button">Refresh</button>
           <button id="forfeitButton" class="map-tool-button danger hidden" type="button">Forfeit</button>
           <button id="mainMenuButton" class="map-tool-button" type="button">Exit Game</button>
+          <button id="endgameViewButton" class="map-tool-button hidden" type="button">Statistics</button>
         </div>
         <aside id="gameToolbar" class="game-toolbar" aria-label="Game toolbar">
           <button id="toggleGameToolbar" type="button" aria-expanded="true" aria-controls="gameToolbarContents">Minimize toolbar</button>
@@ -312,6 +338,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js?v=20260531-online-save-1"></script>
-    <script src="app.js?v=full-view-legend-1"></script>
+    <script src="app.js?v=endgame-stats-1"></script>
   </body>
 </html>
