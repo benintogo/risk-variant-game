@@ -3206,7 +3206,7 @@ function selectCurrentVisibleCountry(countryName, player = currentPlayer(), svgI
   selectVisibleMapCountry(countryName, visible, playerId, svgId, detailsId);
 }
 
-function renderMapLegend(elementId, mapped, visible, viewerId) {
+function renderMapLegend(elementId, shaped, visible, viewerId) {
   const legend = $(elementId);
   const list = legend.querySelector("ul");
   list.replaceChildren();
@@ -3215,7 +3215,7 @@ function renderMapLegend(elementId, mapped, visible, viewerId) {
   let unowned = false;
   let staging = false;
 
-  for (const name of mapped) {
+  for (const name of shaped) {
     const { visibility } = visible.get(name);
     if (isSharedStaging(name)) {
       staging = true;
@@ -3261,7 +3261,6 @@ function renderPlayerMapFor(player, { svgId, detailsId, unmappedId, labelId, leg
     return;
   }
   const visible = new Map(visibleCountriesFor(playerId).map(({ country, visibility }) => [country.name, { country, visibility }]));
-  const mapped = new Set();
   const shaped = new Set(mapFeatures.filter((feature) => feature.riskName && visible.has(feature.riskName)).map((feature) => feature.riskName));
   const labels = new Map();
   const svg = $(svgId);
@@ -3273,7 +3272,6 @@ function renderPlayerMapFor(player, { svgId, detailsId, unmappedId, labelId, leg
     const { country, visibility } = visible.get(feature.riskName);
     const pathData = pathForFeature(feature);
     if (!pathData) continue;
-    mapped.add(feature.riskName);
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", pathData);
     path.setAttribute("class", `map-country ${visibilityClass(visibility, country, playerId)}`);
@@ -3304,7 +3302,7 @@ function renderPlayerMapFor(player, { svgId, detailsId, unmappedId, labelId, leg
       }
     }
   }
-  renderMapLegend(legendId, mapped, visible, playerId);
+  renderMapLegend(legendId, shaped, visible, playerId);
   for (const entry of chooseMapLabels([...labels.values()], svg.viewBox.baseVal)) {
     appendCapabilityMarker(svg, entry);
     appendMapLabel(svg, entry, (countryName) => selectVisibleMapCountry(countryName, visible, playerId, svgId, detailsId));
