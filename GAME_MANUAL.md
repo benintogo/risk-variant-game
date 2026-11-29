@@ -455,6 +455,6 @@ The log is filtered by visibility. Players see only the actions and events they 
 
 Single-player games also end when the human player is eliminated, even if several computer players remain. In that case, the computer players do not play out the rest of the match and no winner is declared unless only one player remains.
 
-At the end of a single-player game, the replay reveals the full globe. Drag the timeline to review initial setup, completed turns, recruit placement, and the final board. Select a country to see its owner and troop count at that point.
+At the end of a single-player game, the replay reveals the full globe. Select Play to watch the map change, or drag the timeline to review initial setup, completed turns, recruit placement, and the final board. Select a country to see its owner and troop count at that point.
 
 At the end of any game, Game Statistics charts each player's countries owned and total troops at each recorded board update. Troop totals include troops stationed in shared staging areas, but not unclaimed troops there. The slider shows the exact counts at each point.

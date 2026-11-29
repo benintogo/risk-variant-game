@@ -113,6 +113,7 @@ let moderatorGlobeView = { lon: 0, lat: 18, scale: 225 };
 let mapDrag = null;
 let moderatorMapDrag = null;
 let selectedTimelineCountry = null;
+let timelinePlaybackTimer = null;
 let contextAttackDraft = null;
 let suppressMapClick = false;
 let suppressModeratorMapClick = false;
@@ -3462,6 +3463,7 @@ function renderTimelineMap() {
   slider.max = String(snapshots.length - 1);
   game.timelineIndex = Math.max(0, Math.min(game.timelineIndex, snapshots.length - 1));
   slider.disabled = snapshots.length < 2;
+  $("timelinePlayButton").disabled = slider.disabled;
   slider.value = String(game.timelineIndex);
   const snapshot = snapshots[game.timelineIndex];
   const label = snapshot.label === "Game over: You wins" ? "Game over: You win" : snapshot.label;
@@ -3501,6 +3503,35 @@ function renderTimelineMap() {
     appendMapLabel(svg, entry, selectTimelineCountry);
   }
   renderTimelineDetails(snapshot);
+}
+
+function pauseTimelinePlayback() {
+  if (timelinePlaybackTimer === null) return;
+  clearInterval(timelinePlaybackTimer);
+  timelinePlaybackTimer = null;
+  $("timelinePlayButton").textContent = "Play";
+}
+
+function toggleTimelinePlayback() {
+  if (timelinePlaybackTimer !== null) {
+    pauseTimelinePlayback();
+    return;
+  }
+  if (!canOpenTab("timeline") || $("timelineTab").classList.contains("hidden") || game.turnHistory.length < 2) return;
+  if (game.timelineIndex >= game.turnHistory.length - 1) {
+    game.timelineIndex = 0;
+    renderTimelineMap();
+  }
+  $("timelinePlayButton").textContent = "Pause";
+  timelinePlaybackTimer = setInterval(() => {
+    if (!canOpenTab("timeline") || $("timelineTab").classList.contains("hidden")) {
+      pauseTimelinePlayback();
+      return;
+    }
+    game.timelineIndex += 1;
+    renderTimelineMap();
+    if (game.timelineIndex === game.turnHistory.length - 1) pauseTimelinePlayback();
+  }, 800);
 }
 
 function snapshotPlayerCounts(snapshot) {
@@ -3628,7 +3659,7 @@ async function loadManualContent() {
   const target = $("manualContent");
   if (!target || target.dataset.loaded === "true") return;
   if (!manualLoadPromise) {
-    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=owned-country-list-1").then((response) => {
+    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=replay-playback-1").then((response) => {
       if (!response.ok) throw new Error("Manual could not be loaded.");
       return response.text();
     });
@@ -3693,6 +3724,7 @@ function render() {
   rememberOnlineGameId(onlineGameId);
   if (!game) {
     clearTimeout(computerMoveTimer);
+    pauseTimelinePlayback();
     $("logTab").classList.add("hidden");
     $("manualTab").classList.add("hidden");
     $("statusLine").textContent = setupMode ? "Set up a new online game" : "Create or load an online game";
@@ -3733,6 +3765,7 @@ function showTab(name) {
     }
     return;
   }
+  if (name !== "timeline") pauseTimelinePlayback();
   document.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === name));
   if (name === "timeline" && $("timelineTab").classList.contains("hidden")) {
     globeView = { lon: 0, lat: 18, scale: 205 };
@@ -4768,9 +4801,11 @@ function bindEvents() {
   });
   $("timelineSlider").addEventListener("input", () => {
     if (!canOpenTab("timeline")) return;
+    pauseTimelinePlayback();
     game.timelineIndex = Number($("timelineSlider").value || 0);
     renderTimelineMap();
   });
+  $("timelinePlayButton").addEventListener("click", toggleTimelinePlayback);
   $("endgameViewButton").addEventListener("click", () => {
     if (!canOpenTab("timeline")) return;
     showTab($("statsTab").classList.contains("hidden") ? "stats" : "timeline");

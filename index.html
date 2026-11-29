@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Risk Variant Game</title>
-    <link rel="stylesheet" href="styles.css?v=owned-country-list-1">
+    <link rel="stylesheet" href="styles.css?v=replay-playback-1">
   </head>
   <body>
     <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -142,7 +142,10 @@
           <aside id="timelineDetails" class="map-details" hidden></aside>
           <div class="timeline-controls">
             <output id="timelineLabel" for="timelineSlider"></output>
-            <input id="timelineSlider" type="range" min="0" max="0" value="0" aria-label="Replay timeline">
+            <div class="timeline-transport">
+              <button id="timelinePlayButton" type="button">Play</button>
+              <input id="timelineSlider" type="range" min="0" max="0" value="0" aria-label="Replay timeline">
+            </div>
           </div>
         </section>
 
@@ -347,6 +350,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js?v=20260531-online-save-1"></script>
-    <script src="app.js?v=owned-country-list-1"></script>
+    <script src="app.js?v=replay-playback-1"></script>
   </body>
 </html>

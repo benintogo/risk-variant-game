@@ -973,10 +973,17 @@ form.map-action-panel {
   overflow: auto;
 }
 
-.timeline-controls input {
-  display: block;
+.timeline-transport {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.timeline-transport input {
   width: 100%;
-  margin: 4px 0 0;
+  margin: 0;
 }
 
 #gameView:has(#timelineTab:not(.hidden), #statsTab:not(.hidden)) #gameToolbar,
