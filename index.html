@@ -172,6 +172,12 @@
             <thead><tr><th scope="col">Player</th><th scope="col">Countries</th><th scope="col">Troops</th></tr></thead>
             <tbody id="statsRows"></tbody>
           </table>
+          <h3>Country ownership timeline</h3>
+          <div style="overflow:auto;max-height:650px"><svg id="countryOwnershipTimeline" role="img" aria-label="Country ownership by round and player color" style="width:100%"></svg></div>
+          <h3>Player capital timeline</h3>
+          <p>Point to a bar to see the capital. Earlier saves may not have capital history.</p>
+          <div style="overflow:auto"><svg id="playerCapitalTimeline" role="img" aria-label="Player capitals by round" style="width:100%"></svg></div>
+          <p id="ownershipTimelineReadout" role="status"></p>
         </section>
 
         <section id="planningTab" class="tab-view hidden">
@@ -351,6 +357,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js?v=20260531-online-save-1"></script>
     <script src="assets/lz-string.min.js"></script>
-    <script src="app.js?v=compressed-saves-1"></script>
+    <script src="app.js?v=ownership-timelines-1"></script>
   </body>
 </html>

@@ -387,6 +387,7 @@ function recordTurnSnapshot(label, playerId = null) {
   }
   game.turnHistory.push({
     label,
+    capitals: Object.fromEntries(game.players.map(({ id }) => [id, capitalCountryFor(id)?.name || null])),
     playerId,
     round: game.round,
     ownership,
@@ -3646,6 +3647,48 @@ function endgameResultText() {
   return isSoloGame() && activePlayers().length ? "You were eliminated" : "Draw";
 }
 
+
+function renderOwnershipTimelines(snapshots) {
+  const first = Math.min(...snapshots.map(s => s.round || 1));
+  const last = Math.max(...snapshots.map(s => s.round || 1));
+  const times = snapshots.map((s, i) => {
+    const round = s.round || 1;
+    const start = snapshots.findIndex(t => (t.round || 1) === round);
+    const count = snapshots.filter(t => (t.round || 1) === round).length;
+    return round + (i - start) / count;
+  });
+  const x = t => 240 + (t - first) / (last + 1 - first) * 1000;
+  function chart(id, rows, value, fill) {
+    const svg = $(id); svg.replaceChildren();
+    svg.setAttribute('viewBox', `0 0 1260 ${55 + rows.length * 25}`);
+    svg.style.minWidth = '1000px';
+    for (let round = first; round <= last; round += Math.max(1, Math.ceil((last-first)/12))) {
+      appendSvgElement(svg, 'text', {x:x(round), y:20, fill:'currentColor', 'font-size':12}).textContent = `Round ${round}`;
+    }
+    rows.forEach((row, r) => {
+      const y = 35 + r * 25;
+      appendSvgElement(svg, 'text', {x:230, y:y+14, 'text-anchor':'end', fill:'currentColor', 'font-size':12}).textContent = row.name;
+      let start = 0;
+      while (start < snapshots.length) {
+        const v = value(snapshots[start], row);
+        let end = start + 1;
+        while (end < snapshots.length && value(snapshots[end], row) === v) end++;
+        const right = end < times.length ? times[end] : last+1;
+        const rect = appendSvgElement(svg, 'rect', {x:x(times[start]), y, width:Math.max(.3,x(right)-x(times[start])), height:19, fill:fill(v,row)});
+        const description = `${row.name}: ${game.players.find(p=>p.id===v)?.name || v || 'None'} · ${snapshots[start].label || 'Round '+snapshots[start].round} → ${end < snapshots.length ? snapshots[end].label : 'End of game'}`;
+        appendSvgElement(rect,'title',{}).textContent=description;
+        if(id==='playerCapitalTimeline' && x(right)-x(times[start])>65){appendSvgElement(svg,'text',{x:x(times[start])+4,y:y+14,fill:'#111827','font-size':11}).textContent=String(v || 'None').slice(0,Math.floor((x(right)-x(times[start]))/7));}
+        rect.setAttribute('tabindex','0');rect.setAttribute('aria-label',description);
+        rect.addEventListener('mouseenter',()=> $('ownershipTimelineReadout').textContent=description);
+        rect.addEventListener('focus',()=> $('ownershipTimelineReadout').textContent=description);
+        start=end;
+      }
+    });
+  }
+  chart('countryOwnershipTimeline',[...countries].sort((a,b)=>a.name.localeCompare(b.name)),(s,r)=>s.ownership?.[r.name] || null,v=>v?playerColor(v):'#cbd5e1');
+  chart('playerCapitalTimeline',game.players,(s,r)=>s.capitals ? (s.capitals[r.id] || null) : 'Not recorded', (v,r)=>v==='Not recorded'?'#cbd5e1':v?`hsl(${countries.findIndex(c=>c.name===v)*137.508%360} 65% 55%)`:'#e2e8f0');
+}
+
 function renderEndgameStats() {
   const snapshots = endgameSnapshots();
   const history = snapshots.map(snapshotPlayerCounts);
@@ -3655,6 +3698,7 @@ function renderEndgameStats() {
   renderStatsChart($("countriesChart"), history, "countries");
   renderStatsChart($("troopsChart"), history, "troops");
   renderStatsMoment(snapshots);
+  renderOwnershipTimelines(snapshots);
 }
 
 function renderLog() {
