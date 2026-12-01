@@ -1455,6 +1455,7 @@ function checkEliminations() {
         }
       }
       player.eliminated = true;
+  player.eliminationOrder = (game.eliminationSequence = (game.eliminationSequence || 0) + 1);
       player.reserve = 0;
       game.pendingNuclearRetaliations = (game.pendingNuclearRetaliations || []).filter((pending) => pending.actorId !== player.id);
       addPrivateLog(`${player.name} is eliminated.`, [player.id]);
@@ -1481,6 +1482,7 @@ function forfeitCurrentSessionPlayer() {
     removeCountryOwner(country.name);
   }
   player.eliminated = true;
+  player.eliminationOrder = (game.eliminationSequence = (game.eliminationSequence || 0) + 1);
   player.reserve = 0;
   game.pendingTransfers = (game.pendingTransfers || []).filter((transfer) => transfer.playerId !== player.id);
   game.pendingNuclearRetaliations = (game.pendingNuclearRetaliations || []).filter((pending) => pending.defenderId !== player.id && pending.actorId !== player.id);
@@ -3689,6 +3691,34 @@ function renderOwnershipTimelines(snapshots) {
   chart('playerCapitalTimeline',game.players,(s,r)=>s.capitals ? (s.capitals[r.id] || null) : 'Not recorded', (v,r)=>v==='Not recorded'?'#cbd5e1':v?`hsl(${countries.findIndex(c=>c.name===v)*137.508%360} 65% 55%)`:'#e2e8f0');
 }
 
+function finalStandings() {
+  const eliminated = game.players.filter(p=>p.eliminated).map(player=>{
+    const logIndex = game.log.findIndex(entry=>{
+      const m = typeof entry === 'string' ? entry : entry.message;
+      return m === `${player.name} is eliminated.` || m?.startsWith(`${player.name} forfeited and gave up their countries.`);
+    });
+    return {player, order:player.eliminationOrder, logIndex};
+  }).sort((a,b)=>{
+    if(a.order != null && b.order != null) return b.order-a.order;
+    if(a.order != null) return -1;
+    if(b.order != null) return 1;
+    return b.logIndex-a.logIndex;
+  });
+  const survivors=game.players.filter(p=>!p.eliminated);
+  return [...survivors.map(player=>({player,status:player.id===game.winnerId?'Winner':'Still in play'})),...eliminated.map(e=>({player:e.player,status:'Eliminated',unknown:e.logIndex<0&&e.order==null}))];
+}
+
+function renderFinalStandings() {
+  const entries=finalStandings();
+  $('finalStandingsRows').replaceChildren(...entries.map(({player,status,unknown},i)=>{
+    const tr=document.createElement('tr');
+    const rank=unknown?'—':status==='Still in play'?'—':i+1;
+    for(const text of [rank,player.name,status]){const td=document.createElement('td');td.textContent=text;tr.append(td);}
+    const swatch=document.createElement('span');swatch.className='stats-swatch';swatch.style.backgroundColor=playerColor(player.id);tr.children[1].prepend(swatch);
+    return tr;
+  }));
+}
+
 function renderEndgameStats() {
   const snapshots = endgameSnapshots();
   const history = snapshots.map(snapshotPlayerCounts);
@@ -3699,6 +3729,7 @@ function renderEndgameStats() {
   renderStatsChart($("troopsChart"), history, "troops");
   renderStatsMoment(snapshots);
   renderOwnershipTimelines(snapshots);
+  renderFinalStandings();
 }
 
 function renderLog() {
