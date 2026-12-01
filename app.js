@@ -739,8 +739,17 @@ function saveGame() {
   queueOnlineSave();
 }
 
+function encodeLocalSave(state) {
+  return "LZ1:" + LZString.compressToUTF16(JSON.stringify(state));
+}
+
+function decodeLocalSave(saved) {
+  if (!saved) return null;
+  return JSON.parse(saved.startsWith("LZ1:") ? LZString.decompressFromUTF16(saved.slice(4)) : saved);
+}
+
 function saveLocalGame() {
-  if (game) localStorage.setItem(isSoloGame() ? SOLO_SAVE_KEY : SAVE_KEY, JSON.stringify(game));
+  if (game) localStorage.setItem(isSoloGame() ? SOLO_SAVE_KEY : SAVE_KEY, encodeLocalSave(game));
 }
 
 function recruitDraftKey(playerId = sessionPlayerId) {
@@ -810,7 +819,7 @@ function loadSavedGame() {
   const saved = localStorage.getItem(SAVE_KEY);
   if (!saved) return;
   try {
-    game = JSON.parse(saved);
+    game = decodeLocalSave(saved);
     normalizeLoadedGame();
   } catch {
     game = null;
@@ -1028,7 +1037,7 @@ async function refreshOnlineGame({ forceRender = false } = {}) {
   normalizeLoadedGame();
   lastOnlineStateText = gameStateText();
   pendingOnlineStateText = "";
-  if (game) localStorage.setItem(SAVE_KEY, JSON.stringify(game));
+  if (game) localStorage.setItem(SAVE_KEY, encodeLocalSave(game));
   render();
 }
 
@@ -4610,7 +4619,7 @@ function bindEvents() {
   $("resumeSinglePlayerButton").addEventListener("click", () => {
     let saved;
     try {
-      saved = JSON.parse(localStorage.getItem(SOLO_SAVE_KEY));
+      saved = decodeLocalSave(localStorage.getItem(SOLO_SAVE_KEY));
     } catch {
       alert("Your single-player save could not be opened.");
       return;
