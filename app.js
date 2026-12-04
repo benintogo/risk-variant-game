@@ -419,11 +419,16 @@ function countryTroops(name) {
   return Number(game.troops[name] || 0);
 }
 
-function capitalCountryFor(playerId) {
+function longestHeldCountryFor(playerId) {
   if (!playerId) return null;
   return ownedCountries(playerId)
     .map((country) => ({ country, since: game.ownershipSince?.[country.name] || Infinity }))
     .sort((a, b) => a.since - b.since || a.country.name.localeCompare(b.country.name))[0]?.country || null;
+}
+
+function capitalCountryFor(playerId) {
+  const name = game?.players.find(({ id }) => id === playerId)?.capitalName;
+  return name && game.ownership[name] === playerId ? countryByName.get(name) || null : null;
 }
 
 function isCapitalCountry(countryName, playerId = game?.ownership?.[countryName]) {
@@ -561,8 +566,15 @@ function totalAntarcticaTroops() {
   return totalSharedStagingTroops(ANTARCTICA_NAME);
 }
 
+function clearLostCapital(name) {
+  const ownerId = game.ownership[name];
+  const player = ownerId && game.players.find(({ id }) => id === ownerId);
+  if (player?.capitalName === name) player.capitalName = null;
+}
+
 function setCountryOwner(name, playerId) {
   if (game.ownership[name] !== playerId) {
+    clearLostCapital(name);
     game.ownershipSince ||= {};
     game.ownershipTick ||= 1;
     game.ownershipSince[name] = game.ownershipTick++;
@@ -571,6 +583,7 @@ function setCountryOwner(name, playerId) {
 }
 
 function removeCountryOwner(name) {
+  clearLostCapital(name);
   delete game.ownership[name];
   game.troops[name] = 0;
 }
@@ -712,6 +725,7 @@ function startGame(names, computerPlayerIds = [], computerHostId = null) {
   game.players.forEach((player, index) => {
     const country = starts[index];
     setCountryOwner(country.name, player.id);
+    player.capitalName = country.name;
     game.troops[country.name] = 10;
     if (isNuclearPower(country.name, player.id)) {
       player.nuclearRecruitPenaltyRemaining = Math.max(0, country.magnitude || 0);
@@ -806,6 +820,7 @@ function normalizeLoadedGame() {
   game.turnHistory ||= [];
   game.timelineIndex = Number(game.timelineIndex || 0);
   for (const player of game.players || []) {
+    if (!("capitalName" in player)) player.capitalName = longestHeldCountryFor(player.id)?.name ?? null;
     player.nuclearRecruitPenaltyRemaining = Number(player.nuclearRecruitPenaltyRemaining || 0);
     player.nuclearRecruitPenaltySource ||= "";
   }
@@ -1324,6 +1339,7 @@ function startNewRound() {
     game.phase = "turn";
     game.planningPlayerId = null;
     game.turnStage = "attack";
+    appointCapitalAtTurnStart();
     showTab("turn");
   }
 }
@@ -1388,6 +1404,18 @@ function setTurnPointerToPlayer(playerId) {
   const players = activePlayers();
   const index = players.findIndex((player) => player.id === playerId);
   if (index >= 0) game.turnPointer = index;
+}
+
+function appointCapitalAtTurnStart() {
+  if (pendingNuclearDecision()) {
+    game.capitalAppointmentPending = true;
+    return;
+  }
+  delete game.capitalAppointmentPending;
+  const player = currentPlayer();
+  if (player && !capitalCountryFor(player.id)) {
+    player.capitalName = longestHeldCountryFor(player.id)?.name ?? null;
+  }
 }
 
 function advanceTurn() {
@@ -1466,6 +1494,9 @@ function checkEliminations() {
   if (!gameEnded && turnPlayerId && activePlayers().some((player) => player.id === turnPlayerId)) {
     setTurnPointerToPlayer(turnPlayerId);
   }
+  if (!gameEnded && game.phase === "turn" && (game.capitalAppointmentPending || currentPlayer()?.id !== turnPlayerId)) {
+    appointCapitalAtTurnStart();
+  }
 }
 
 function forfeitCurrentSessionPlayer() {
@@ -1501,6 +1532,7 @@ function forfeitCurrentSessionPlayer() {
       if (nextTurn) {
         game.snakeDirection = nextTurn.direction;
         setTurnPointerToPlayer(nextTurn.playerId);
+        appointCapitalAtTurnStart();
       } else if (currentTurnPlayerId && activePlayers().some((active) => active.id === currentTurnPlayerId)) {
         setTurnPointerToPlayer(currentTurnPlayerId);
       } else {
@@ -3745,7 +3777,7 @@ async function loadManualContent() {
   const target = $("manualContent");
   if (!target || target.dataset.loaded === "true") return;
   if (!manualLoadPromise) {
-    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=replay-playback-1").then((response) => {
+    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=capital-turn-1").then((response) => {
       if (!response.ok) throw new Error("Manual could not be loaded.");
       return response.text();
     });
@@ -4115,6 +4147,7 @@ function resolvePlanning() {
   }
   applySubmittedRecruitPlans();
   game.phase = "turn";
+  appointCapitalAtTurnStart();
   game.turnStage = "attack";
   game.turnHadAction = false;
   game.consecutivePasses = [];
@@ -4530,6 +4563,8 @@ function finishTurn() {
   game.turnHadAction = false;
   if (automaticRound || Math.random() < 1 / remaining) {
     startNewRound();
+  } else {
+    appointCapitalAtTurnStart();
   }
   saveGame();
   render();

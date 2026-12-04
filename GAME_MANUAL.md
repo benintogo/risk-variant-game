@@ -218,7 +218,7 @@ The attacker may roll:
 - Up to 2 dice for maritime attacks.
 - Up to 1 die for limited regional attacks.
 
-Each player has a capital country: the country that player has held the longest among the countries they currently own. If a player loses their capital, their next longest-held country becomes their capital.
+Each player's starting country is their first capital. If a player loses their capital, they have no capital until the start of their next action turn. Then the country they have held the longest among those they still own becomes their capital.
 
 A capital country does not change whether an attack is legal. The origin country must still have enough movable troops to attack, and the normal kept-dice limits still apply.
 
