@@ -51,7 +51,7 @@ The chance of the round ending after a turn is:
 
 Example: If 4 players remain, the round ends on a 1-in-4 roll.
 
-If every active player passes on consecutive turns in the same round, meaning no attacks, claims, or transfers are made, the round automatically ends on the next turn. The snake order still continues normally.
+If every active player passes in succession, a new round begins automatically on the next turn without changing the snake order. A turn counts as a pass if it leaves country ownership and troop counts unchanged. Moving troops out and then moving them back still counts as a pass if nothing else changed.
 
 ## Beginning of a Round
 

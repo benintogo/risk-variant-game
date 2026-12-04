@@ -1317,7 +1317,7 @@ function calculateRecruits() {
 function startNewRound() {
   game.round += 1;
   game.pendingTransfers = [];
-  game.turnHadAction = false;
+  resetTurnActionTracking();
   game.consecutivePasses = [];
   const totalAwarded = calculateRecruits();
   addLog(`Round ${game.round} begins.`);
@@ -1344,16 +1344,38 @@ function startNewRound() {
   }
 }
 
+function turnBoardSignature() {
+  const territories = countries.flatMap(({ name }) => {
+    const owner = game.ownership[name] ?? null;
+    const troops = countryTroops(name);
+    return owner || troops ? [[name, owner, troops]] : [];
+  });
+  const staging = SHARED_STAGING_PLACES.map(({ name }) => [
+    Number(game[sharedStagingConfig(name).unclaimedKey] || 0),
+    ...game.players.map(({ id }) => sharedStagingTroops(name, id))
+  ]);
+  return JSON.stringify([territories, staging]);
+}
+
 function markTurnAction() {
+  // A turn loaded from an older save may already contain actions without a baseline.
+  if (!game.turnHadAction) game.turnStartBoard = turnBoardSignature();
   game.turnHadAction = true;
+}
+
+function resetTurnActionTracking() {
+  game.turnHadAction = false;
+  delete game.turnStartBoard;
 }
 
 function turnPassTriggersNewRound(playerId) {
   const activeIds = new Set(activePlayers().map((player) => player.id));
   game.consecutivePasses = (game.consecutivePasses || []).filter((id) => activeIds.has(id));
-  if (game.turnHadAction) {
+  const boardChanged = game.turnStartBoard === undefined
+    ? game.turnHadAction
+    : game.turnStartBoard !== turnBoardSignature();
+  if (boardChanged) {
     game.consecutivePasses = [];
-    game.turnHadAction = false;
     return false;
   }
   game.consecutivePasses = game.consecutivePasses.filter((id) => id !== playerId);
@@ -1494,8 +1516,13 @@ function checkEliminations() {
   if (!gameEnded && turnPlayerId && activePlayers().some((player) => player.id === turnPlayerId)) {
     setTurnPointerToPlayer(turnPlayerId);
   }
-  if (!gameEnded && game.phase === "turn" && (game.capitalAppointmentPending || currentPlayer()?.id !== turnPlayerId)) {
-    appointCapitalAtTurnStart();
+  if (!gameEnded && game.phase === "turn") {
+    const changedTurn = currentPlayer()?.id !== turnPlayerId;
+    if (changedTurn) {
+      resetTurnActionTracking();
+      game.consecutivePasses = [];
+    }
+    if (changedTurn || game.capitalAppointmentPending) appointCapitalAtTurnStart();
   }
 }
 
@@ -1517,7 +1544,7 @@ function forfeitCurrentSessionPlayer() {
   player.reserve = 0;
   game.pendingTransfers = (game.pendingTransfers || []).filter((transfer) => transfer.playerId !== player.id);
   game.pendingNuclearRetaliations = (game.pendingNuclearRetaliations || []).filter((pending) => pending.defenderId !== player.id && pending.actorId !== player.id);
-  game.consecutivePasses = (game.consecutivePasses || []).filter((id) => id !== player.id);
+  game.consecutivePasses = [];
   addPrivateLog(`${player.name} forfeited and gave up their countries. Their troops in shared staging areas stayed there.`, [player.id]);
   refreshRegionControlAnnouncements();
 
@@ -1528,8 +1555,8 @@ function forfeitCurrentSessionPlayer() {
     }
     if (game.phase === "turn") {
       game.turnStage = "attack";
-      game.turnHadAction = false;
       if (nextTurn) {
+        resetTurnActionTracking();
         game.snakeDirection = nextTurn.direction;
         setTurnPointerToPlayer(nextTurn.playerId);
         appointCapitalAtTurnStart();
@@ -3777,7 +3804,7 @@ async function loadManualContent() {
   const target = $("manualContent");
   if (!target || target.dataset.loaded === "true") return;
   if (!manualLoadPromise) {
-    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=capital-turn-1").then((response) => {
+    manualLoadPromise = fetch("PLAYER_MANUAL.html?v=net-pass-rule-1").then((response) => {
       if (!response.ok) throw new Error("Manual could not be loaded.");
       return response.text();
     });
@@ -4149,7 +4176,7 @@ function resolvePlanning() {
   game.phase = "turn";
   appointCapitalAtTurnStart();
   game.turnStage = "attack";
-  game.turnHadAction = false;
+  resetTurnActionTracking();
   game.consecutivePasses = [];
   game.recruitPlans = {};
   addLog(`Recruit placement is complete. Turns resume in round ${game.round}.`);
@@ -4560,7 +4587,7 @@ function finishTurn() {
   game.turnStage = "attack";
   delete game.computerProbedOrigins;
   lastRenderedTurnPlayerId = currentPlayer()?.id || "";
-  game.turnHadAction = false;
+  resetTurnActionTracking();
   if (automaticRound || Math.random() < 1 / remaining) {
     startNewRound();
   } else {
